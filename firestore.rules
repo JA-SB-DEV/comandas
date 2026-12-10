@@ -1,0 +1,284 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives (Single-Store Local Mode) ---
+    function localStoreId() {
+      return 'local_principal';
+    }
+
+    function isLocalStoreOwner(val) {
+      return val is string && val == localStoreId();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidServiceDate(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // --- Entity Validation Blueprints (Anti-Update-Gap) ---
+    function isValidMenuItem(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'category',
+          'description',
+          'price',
+          'available',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'category',
+          'description',
+          'price',
+          'available',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isLocalStoreOwner(data.ownerId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 40
+        && data.description is string
+        && data.description.size() <= 200
+        && data.price is number
+        && data.price >= 0
+        && data.price <= 100000000
+        && data.available is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidServiceCounter(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'storeName',
+          'currentOrderNumber',
+          'serviceDate',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'storeName',
+          'currentOrderNumber',
+          'serviceDate',
+          'updatedAt'
+        ])
+        && isLocalStoreOwner(data.ownerId)
+        && data.storeName is string
+        && data.storeName.size() >= 1
+        && data.storeName.size() <= 60
+        && data.currentOrderNumber is int
+        && data.currentOrderNumber >= 0
+        && data.currentOrderNumber <= 99999
+        && isValidServiceDate(data.serviceDate)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderLineItem(item) {
+      return item is map
+        && item.keys().hasAll(['menuItemId', 'name', 'price', 'quantity', 'note'])
+        && item.keys().hasOnly(['menuItemId', 'name', 'price', 'quantity', 'note'])
+        && item.menuItemId is string
+        && isValidId(item.menuItemId)
+        && item.name is string
+        && item.name.size() >= 1
+        && item.name.size() <= 80
+        && item.price is number
+        && item.price >= 0
+        && item.price <= 100000000
+        && item.quantity is int
+        && item.quantity >= 1
+        && item.quantity <= 99
+        && item.note is string
+        && item.note.size() <= 120;
+    }
+
+    function isValidDailyOrder(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'orderNumber',
+          'customerOrTable',
+          'orderType',
+          'status',
+          'items',
+          'notes',
+          'total',
+          'serviceDate',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'orderNumber',
+          'customerOrTable',
+          'orderType',
+          'paymentMethod',
+          'status',
+          'items',
+          'notes',
+          'total',
+          'serviceDate',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isLocalStoreOwner(data.ownerId)
+        && data.orderNumber is int
+        && data.orderNumber >= 1
+        && data.orderNumber <= 99999
+        && data.customerOrTable is string
+        && data.customerOrTable.size() >= 1
+        && data.customerOrTable.size() <= 60
+        && data.orderType is string
+        && data.orderType in ['local', 'llevar']
+        && (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod in ['efectivo', 'transferencia', 'tarjeta']))
+        && data.status is string
+        && data.status in ['pendiente', 'preparando', 'listo', 'entregado']
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 30
+        && isValidOrderLineItem(data.items[0])
+        && data.notes is string
+        && data.notes.size() <= 200
+        && data.total is number
+        && data.total >= 0
+        && data.total <= 500000000
+        && isValidServiceDate(data.serviceDate)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStatusTransition(prevStatus, nextStatus) {
+      return (prevStatus == 'pendiente' && nextStatus == 'preparando')
+        || (prevStatus == 'preparando' && nextStatus == 'listo')
+        || (prevStatus == 'listo' && nextStatus == 'entregado');
+    }
+
+    // --- Collection: menuItems (Permanent catalog) ---
+    match /menuItems/{itemId} {
+      allow get: if isValidId(itemId)
+        && isLocalStoreOwner(existing().ownerId);
+
+      allow list: if isLocalStoreOwner(existing().ownerId);
+
+      allow create: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && isLocalStoreOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['available', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'description', 'price', 'available', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(itemId)
+        && isLocalStoreOwner(existing().ownerId);
+    }
+
+    // --- Collection: serviceCounters (Store config & daily consecutive counter) ---
+    match /serviceCounters/{counterId} {
+      allow get: if isValidId(counterId)
+        && isLocalStoreOwner(counterId);
+
+      allow list: if false;
+
+      allow create: if isValidId(counterId)
+        && isLocalStoreOwner(counterId)
+        && isValidServiceCounter(incoming())
+        && incoming().currentOrderNumber >= 0
+        && incoming().currentOrderNumber <= 1
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(counterId)
+        && isLocalStoreOwner(counterId)
+        && isValidServiceCounter(incoming())
+        && isLocalStoreOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().currentOrderNumber == existing().currentOrderNumber + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['currentOrderNumber', 'serviceDate', 'updatedAt'])
+          )
+          || (
+            incoming().currentOrderNumber == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['currentOrderNumber', 'serviceDate', 'updatedAt'])
+          )
+          || (
+            incoming().currentOrderNumber == existing().currentOrderNumber
+            && incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // --- Collection: dailyOrders (Cleared in batch on Close Service) ---
+    match /dailyOrders/{orderId} {
+      allow get: if isValidId(orderId)
+        && isLocalStoreOwner(existing().ownerId);
+
+      allow list: if isLocalStoreOwner(existing().ownerId);
+
+      allow create: if isValidId(orderId)
+        && isValidDailyOrder(incoming())
+        && ('paymentMethod' in incoming())
+        && incoming().status == 'pendiente'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/serviceCounters/local_principal)
+        && getAfter(/databases/$(database)/documents/serviceCounters/local_principal).data.currentOrderNumber == incoming().orderNumber;
+
+      allow update: if isValidId(orderId)
+        && isValidDailyOrder(incoming())
+        && isLocalStoreOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().serviceDate == existing().serviceDate
+        && incoming().updatedAt == request.time
+        && existing().status != 'entregado'
+        && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && isValidStatusTransition(existing().status, incoming().status)
+          )
+          || (
+            ('paymentMethod' in incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentMethod', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(orderId)
+        && isLocalStoreOwner(existing().ownerId);
+    }
+  }
+}

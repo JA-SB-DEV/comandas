@@ -1,0 +1,6 @@
+{
+  "name": "Comanda Fácil",
+  "description": "Aplicación web rápida para tomar pedidos en locales de comidas en Colombia (COP), conectada a Firebase con menú permanente, comandas impresas con consecutivo diario y cierre de servicio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

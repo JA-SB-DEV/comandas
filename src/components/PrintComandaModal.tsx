@@ -1,0 +1,268 @@
+import { Printer, X } from 'lucide-react';
+import { useState } from 'react';
+import { DailyOrder, DailySummaryReport, PaperWidth } from '../types/pos';
+import { formatCOP, formatOrderDateTime, PAYMENT_METHOD_LABEL } from '../utils/formatters';
+
+export type PrintTarget =
+  | { kind: 'order'; order: DailyOrder }
+  | { kind: 'summary'; summary: DailySummaryReport };
+
+interface PrintComandaModalProps {
+  target: PrintTarget | null;
+  storeName: string;
+  onClose: () => void;
+}
+
+export function PrintComandaModal({ target, storeName, onClose }: PrintComandaModalProps) {
+  const [paperWidth, setPaperWidth] = useState<PaperWidth>('80mm');
+
+  if (!target) return null;
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="print-modal-title"
+        className="w-full max-w-md bg-white border border-neutral-200 rounded-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Modal Header (hidden on print) */}
+        <div className="px-5 py-4 border-b border-neutral-200 flex items-center justify-between gap-3">
+          <div>
+            <h2 id="print-modal-title" className="text-base font-bold text-neutral-900">
+              {target.kind === 'order'
+                ? `Imprimir comanda #${target.order.orderNumber}`
+                : 'Imprimir consolidado de turno'}
+            </h2>
+            <p className="text-xs text-neutral-500 mt-0.5">
+              Compatible con impresora térmica y estándar
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar vista de impresión"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Paper width selector */}
+        <div className="px-5 py-3 bg-neutral-50 border-b border-neutral-200 flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold text-neutral-600">Formato de papel</span>
+          <div className="flex items-center gap-1 p-1 bg-neutral-200/70 rounded-lg">
+            {(['80mm', '58mm'] as PaperWidth[]).map((width) => (
+              <button
+                key={width}
+                type="button"
+                onClick={() => setPaperWidth(width)}
+                className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  paperWidth === width
+                    ? 'bg-white text-neutral-900 shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-900'
+                }`}
+              >
+                Tirilla {width}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Printable Ticket Area */}
+        <div className="flex-1 overflow-y-auto p-5 bg-neutral-100/70 flex justify-center">
+          <div
+            id="printable-comanda-root"
+            data-paper-width={paperWidth}
+            className={`bg-white text-black font-mono border border-neutral-300 shadow-xs p-4 w-full ${
+              paperWidth === '58mm' ? 'max-w-[240px] text-[11px]' : 'max-w-[320px] text-xs'
+            }`}
+          >
+            {target.kind === 'order' ? (
+              <div className="space-y-3">
+                <div className="text-center border-b border-dashed border-black pb-2.5">
+                  <p className="font-bold text-sm uppercase tracking-tight">{storeName}</p>
+                  <p className="text-[11px] mt-0.5">COMANDA DE COCINA</p>
+                  <p className="text-2xl font-extrabold tabular-nums mt-1.5">
+                    PEDIDO #{target.order.orderNumber}
+                  </p>
+                </div>
+
+                <div className="space-y-1 border-b border-dashed border-black pb-2.5">
+                  <div className="flex justify-between gap-2">
+                    <span>Fecha:</span>
+                    <span className="tabular-nums text-right">
+                      {formatOrderDateTime(target.order.createdAt)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span>Tipo:</span>
+                    <span className="font-bold uppercase">
+                      {target.order.orderType === 'llevar' ? 'PARA LLEVAR' : 'EN LOCAL'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span>Pago:</span>
+                    <span className="font-bold uppercase">
+                      {PAYMENT_METHOD_LABEL[target.order.paymentMethod]}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span>Mesa/Cliente:</span>
+                    <span className="font-bold text-right">{target.order.customerOrTable}</span>
+                  </div>
+                </div>
+
+                <div className="space-y-2 border-b border-dashed border-black pb-2.5">
+                  <div className="flex justify-between font-bold border-b border-black/30 pb-1">
+                    <span>CANT / PRODUCTO</span>
+                    <span>SUBTOTAL</span>
+                  </div>
+                  {target.order.items.map((item, idx) => (
+                    <div key={`${item.menuItemId}-${idx}`} className="space-y-0.5">
+                      <div className="flex justify-between gap-2 items-start">
+                        <span className="font-bold">
+                          {item.quantity}x {item.name}
+                        </span>
+                        <span className="tabular-nums shrink-0">
+                          {formatCOP(item.price * item.quantity)}
+                        </span>
+                      </div>
+                      {item.note && (
+                        <p className="pl-3 italic text-[11px]">* {item.note}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {target.order.notes && (
+                  <div className="border-b border-dashed border-black pb-2.5">
+                    <p className="font-bold">OBSERVACIONES:</p>
+                    <p className="mt-0.5">{target.order.notes}</p>
+                  </div>
+                )}
+
+                <div className="flex justify-between items-baseline text-sm font-extrabold pt-0.5">
+                  <span>TOTAL COP</span>
+                  <span className="tabular-nums">{formatCOP(target.order.total)}</span>
+                </div>
+
+                <p className="text-center text-[10px] pt-2 border-t border-dashed border-black">
+                  Gracias por su pedido
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="text-center border-b border-dashed border-black pb-2.5">
+                  <p className="font-bold text-sm uppercase tracking-tight">
+                    {target.summary.storeName}
+                  </p>
+                  <p className="font-bold text-base mt-1">CONSOLIDADO DE TURNO</p>
+                  <p className="text-[11px] tabular-nums mt-0.5">
+                    {formatOrderDateTime(target.summary.closedAt)}
+                  </p>
+                </div>
+
+                <div className="space-y-1 border-b border-dashed border-black pb-2.5">
+                  <div className="flex justify-between">
+                    <span>Jornada:</span>
+                    <span className="tabular-nums">{target.summary.serviceDate}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Pedidos del turno:</span>
+                    <span className="tabular-nums font-bold">{target.summary.totalOrders}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Unidades vendidas:</span>
+                    <span className="tabular-nums font-bold">
+                      {target.summary.totalUnitsSold}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Último consecutivo:</span>
+                    <span className="tabular-nums font-bold">
+                      #{target.summary.lastOrderNumber}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Payment breakdown */}
+                <div className="space-y-1 border-b border-dashed border-black pb-2.5">
+                  <p className="font-bold border-b border-black/30 pb-1">RECAUDO POR PAGO</p>
+                  {target.summary.paymentBreakdown.map((entry) => (
+                    <div key={entry.method} className="flex justify-between gap-2">
+                      <span>
+                        {entry.label} ({entry.orderCount})
+                      </span>
+                      <span className="tabular-nums font-bold">{formatCOP(entry.total)}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Product sales breakdown */}
+                <div className="space-y-1.5 border-b border-dashed border-black pb-2.5">
+                  <div className="flex justify-between font-bold border-b border-black/30 pb-1">
+                    <span>PRODUCTOS VENDIDOS</span>
+                    <span>TOTAL</span>
+                  </div>
+                  {target.summary.productSales.length === 0 ? (
+                    <p className="text-center italic">Sin productos vendidos</p>
+                  ) : (
+                    target.summary.productSales.map((row) => (
+                      <div key={row.key} className="flex justify-between gap-2 items-start">
+                        <span>
+                          {row.quantitySold}x {row.name}
+                        </span>
+                        <span className="tabular-nums shrink-0 font-bold">
+                          {formatCOP(row.revenue)}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="flex justify-between items-baseline text-sm font-extrabold">
+                  <span>GRAN TOTAL COP</span>
+                  <span className="tabular-nums">
+                    {formatCOP(target.summary.totalRevenue)}
+                  </span>
+                </div>
+
+                <p className="text-center text-[10px] pt-2 border-t border-dashed border-black">
+                  Fin de turno · Comanda Fácil
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Modal Footer */}
+        <div className="px-5 py-4 border-t border-neutral-200 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-neutral-200 bg-white text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+          >
+            Cerrar
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="min-h-[44px] px-5 py-2 rounded-xl bg-[#EA580C] text-white text-sm font-semibold hover:bg-[#C2410C] transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Imprimir ahora</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
