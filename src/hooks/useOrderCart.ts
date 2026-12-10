@@ -1,12 +1,93 @@
 import { useCallback, useMemo, useState } from 'react';
-import { MenuItem, OrderLineItem, OrderType, PaymentMethod, SCHEMA_LIMITS } from '../types/pos';
+import {
+  BasePaymentMethod,
+  MenuItem,
+  OrderLineItem,
+  OrderType,
+  PaymentMethod,
+  PaymentSplit,
+  SCHEMA_LIMITS,
+} from '../types/pos';
 
 export function useOrderCart() {
   const [items, setItems] = useState<OrderLineItem[]>([]);
   const [customerOrTable, setCustomerOrTable] = useState('');
   const [orderType, setOrderType] = useState<OrderType>('local');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [deliveryPhone, setDeliveryPhone] = useState('');
+  const [deliveryFee, setDeliveryFee] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
+  const [splitPrimaryMethod, setSplitPrimaryMethod] = useState<BasePaymentMethod>('efectivo');
+  const [splitSecondaryMethod, setSplitSecondaryMethod] =
+    useState<BasePaymentMethod>('transferencia');
+  const [splitPrimaryAmount, setSplitPrimaryAmount] = useState(0);
+  const [cashReceived, setCashReceived] = useState(0);
   const [notes, setNotes] = useState('');
+
+  const itemsSubtotal = useMemo(
+    () => items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    [items]
+  );
+
+  const effectiveDeliveryFee = orderType === 'domicilio' ? Math.max(0, deliveryFee) : 0;
+
+  const total = useMemo(
+    () => itemsSubtotal + effectiveDeliveryFee,
+    [itemsSubtotal, effectiveDeliveryFee]
+  );
+
+  const handleSelectPaymentMethod = useCallback(
+    (next: PaymentMethod) => {
+      setPaymentMethod(next);
+      if (next === 'mixto' && splitPrimaryAmount === 0 && total > 0) {
+        setSplitPrimaryAmount(Math.round(total / 2));
+      }
+      if (next !== 'efectivo' && next !== 'mixto') {
+        setCashReceived(0);
+      }
+    },
+    [splitPrimaryAmount, total]
+  );
+
+  const handleChangeSplitPrimaryMethod = useCallback(
+    (next: BasePaymentMethod) => {
+      setSplitPrimaryMethod(next);
+      if (next === splitSecondaryMethod) {
+        setSplitSecondaryMethod(next === 'efectivo' ? 'transferencia' : 'efectivo');
+      }
+    },
+    [splitSecondaryMethod]
+  );
+
+  const handleChangeSplitSecondaryMethod = useCallback(
+    (next: BasePaymentMethod) => {
+      setSplitSecondaryMethod(next);
+      if (next === splitPrimaryMethod) {
+        setSplitPrimaryMethod(next === 'efectivo' ? 'transferencia' : 'efectivo');
+      }
+    },
+    [splitPrimaryMethod]
+  );
+
+  const paymentSplit: PaymentSplit | undefined = useMemo(() => {
+    if (paymentMethod !== 'mixto') return undefined;
+    const clampedPrimary = Math.min(total, Math.max(0, Math.round(splitPrimaryAmount)));
+    return {
+      primaryMethod: splitPrimaryMethod,
+      primaryAmount: clampedPrimary,
+      secondaryMethod: splitSecondaryMethod,
+      secondaryAmount: Math.max(0, total - clampedPrimary),
+    };
+  }, [paymentMethod, splitPrimaryMethod, splitSecondaryMethod, splitPrimaryAmount, total]);
+
+  const cashDue = useMemo(() => {
+    if (paymentMethod === 'efectivo') return total;
+    if (paymentMethod === 'mixto' && paymentSplit) {
+      if (paymentSplit.primaryMethod === 'efectivo') return paymentSplit.primaryAmount;
+      if (paymentSplit.secondaryMethod === 'efectivo') return paymentSplit.secondaryAmount;
+    }
+    return 0;
+  }, [paymentMethod, paymentSplit, total]);
 
   const addItem = useCallback((menuItem: MenuItem) => {
     if (!menuItem.available) return;
@@ -62,17 +143,19 @@ export function useOrderCart() {
   const clearCart = useCallback(() => {
     setItems([]);
     setCustomerOrTable('');
+    setDeliveryAddress('');
+    setDeliveryPhone('');
+    setDeliveryFee(0);
     setPaymentMethod('efectivo');
+    setSplitPrimaryMethod('efectivo');
+    setSplitSecondaryMethod('transferencia');
+    setSplitPrimaryAmount(0);
+    setCashReceived(0);
     setNotes('');
   }, []);
 
   const itemCount = useMemo(
     () => items.reduce((sum, item) => sum + item.quantity, 0),
-    [items]
-  );
-
-  const total = useMemo(
-    () => items.reduce((sum, item) => sum + item.price * item.quantity, 0),
     [items]
   );
 
@@ -90,8 +173,24 @@ export function useOrderCart() {
     setCustomerOrTable,
     orderType,
     setOrderType,
+    deliveryAddress,
+    setDeliveryAddress,
+    deliveryPhone,
+    setDeliveryPhone,
+    deliveryFee,
+    setDeliveryFee,
     paymentMethod,
-    setPaymentMethod,
+    setPaymentMethod: handleSelectPaymentMethod,
+    splitPrimaryMethod,
+    setSplitPrimaryMethod: handleChangeSplitPrimaryMethod,
+    splitSecondaryMethod,
+    setSplitSecondaryMethod: handleChangeSplitSecondaryMethod,
+    splitPrimaryAmount,
+    setSplitPrimaryAmount,
+    paymentSplit,
+    cashDue,
+    cashReceived,
+    setCashReceived,
     notes,
     setNotes,
     addItem,
@@ -100,6 +199,8 @@ export function useOrderCart() {
     removeItem,
     clearCart,
     itemCount,
+    itemsSubtotal,
+    effectiveDeliveryFee,
     total,
     quantityByMenuId,
   };

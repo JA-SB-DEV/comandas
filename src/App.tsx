@@ -12,6 +12,7 @@ import { TopNav } from './components/TopNav';
 import { useDailyOrders } from './hooks/useDailyOrders';
 import { useMenu } from './hooks/useMenu';
 import { useOrderCart } from './hooks/useOrderCart';
+import { useRappiInvoices } from './hooks/useRappiInvoices';
 import { useServiceCounter } from './hooks/useServiceCounter';
 import {
   createMenuItem,
@@ -28,14 +29,15 @@ import {
   updateOrderPaymentMethod,
   updateStoreName,
 } from './services/ordersService';
+import { addRappiInvoice, deleteRappiInvoice } from './services/rappiService';
 import {
   AppView,
+  BasePaymentMethod,
   DailyOrder,
   DailySummaryReport,
   LOCAL_STORE_ID,
   MenuItem,
   MenuItemDraft,
-  PaymentMethod,
 } from './types/pos';
 import { getTodayServiceDate, PAYMENT_METHOD_LABEL } from './utils/formatters';
 import { buildDailySummaryReport, downloadShiftSummaryCSV } from './utils/shiftSummary';
@@ -59,6 +61,7 @@ function PosApplication() {
     loading: ordersLoading,
     error: ordersError,
   } = useDailyOrders(true, uid);
+  const { invoices: rappiInvoices } = useRappiInvoices(true, uid);
   const { storeName, currentOrderNumber, nextOrderNumber, serviceDate } = useServiceCounter(
     true,
     uid
@@ -85,11 +88,12 @@ function PosApplication() {
     () =>
       buildDailySummaryReport(
         orders,
+        rappiInvoices,
         storeName,
         serviceDate || getTodayServiceDate(),
         currentOrderNumber
       ),
-    [orders, storeName, serviceDate, currentOrderNumber]
+    [orders, rappiInvoices, storeName, serviceDate, currentOrderNumber]
   );
 
   const handleSubmitOrder = async (shouldPrint: boolean) => {
@@ -102,6 +106,11 @@ function PosApplication() {
         customerOrTable: cart.customerOrTable,
         orderType: cart.orderType,
         paymentMethod: cart.paymentMethod,
+        paymentSplit: cart.paymentSplit,
+        deliveryAddress: cart.deliveryAddress,
+        deliveryPhone: cart.deliveryPhone,
+        deliveryFee: cart.deliveryFee,
+        cashReceived: cart.cashReceived > 0 ? cart.cashReceived : undefined,
         items: cart.items,
         notes: cart.notes,
       });
@@ -181,7 +190,7 @@ function PosApplication() {
     }
   };
 
-  const handleChangeOrderPaymentMethod = async (orderId: string, method: PaymentMethod) => {
+  const handleChangeOrderPaymentMethod = async (orderId: string, method: BasePaymentMethod) => {
     try {
       await updateOrderPaymentMethod(orderId, method);
       showToast(`Pago actualizado a ${PAYMENT_METHOD_LABEL[method]}.`);
@@ -199,6 +208,24 @@ function PosApplication() {
     }
   };
 
+  const handleAddRappiInvoice = async (product: string, amount: number) => {
+    try {
+      await addRappiInvoice(uid, product, amount);
+      showToast(`Factura Rappi "${product}" sumada al consolidado.`);
+    } catch {
+      showToast('No se pudo registrar la factura Rappi.', 'error');
+    }
+  };
+
+  const handleDeleteRappiInvoice = async (invoiceId: string) => {
+    try {
+      await deleteRappiInvoice(invoiceId);
+      showToast('Factura Rappi eliminada.');
+    } catch {
+      showToast('No se pudo eliminar la factura Rappi.', 'error');
+    }
+  };
+
   const handleSaveStoreName = async (nextName: string) => {
     if (!uid) return;
     try {
@@ -213,11 +240,12 @@ function PosApplication() {
     if (!uid) return;
     setClosingService(true);
     try {
-      const { deletedCount } = await closeDailyService(uid, storeName);
+      const { deletedOrders, deletedRappi } = await closeDailyService(uid, storeName);
       setCloseModalOpen(false);
+      const totalDeleted = deletedOrders + deletedRappi;
       showToast(
-        deletedCount > 0
-          ? `Servicio cerrado: ${deletedCount} pedidos eliminados. Próximo pedido #1.`
+        totalDeleted > 0
+          ? `Servicio cerrado: ${deletedOrders} pedidos y ${deletedRappi} facturas Rappi borrados. Próximo pedido #1.`
           : 'Servicio cerrado. Consecutivo listo en #1.'
       );
     } catch {
@@ -261,14 +289,32 @@ function PosApplication() {
             menuLoading={menuLoading}
             cartItems={cart.items}
             cartItemCount={cart.itemCount}
+            itemsSubtotal={cart.itemsSubtotal}
+            effectiveDeliveryFee={cart.effectiveDeliveryFee}
             cartTotal={cart.total}
             quantityByMenuId={cart.quantityByMenuId}
             customerOrTable={cart.customerOrTable}
             onChangeCustomerOrTable={cart.setCustomerOrTable}
             orderType={cart.orderType}
             onChangeOrderType={cart.setOrderType}
+            deliveryAddress={cart.deliveryAddress}
+            onChangeDeliveryAddress={cart.setDeliveryAddress}
+            deliveryPhone={cart.deliveryPhone}
+            onChangeDeliveryPhone={cart.setDeliveryPhone}
+            deliveryFee={cart.deliveryFee}
+            onChangeDeliveryFee={cart.setDeliveryFee}
             paymentMethod={cart.paymentMethod}
             onChangePaymentMethod={cart.setPaymentMethod}
+            splitPrimaryMethod={cart.splitPrimaryMethod}
+            onChangeSplitPrimaryMethod={cart.setSplitPrimaryMethod}
+            splitSecondaryMethod={cart.splitSecondaryMethod}
+            onChangeSplitSecondaryMethod={cart.setSplitSecondaryMethod}
+            splitPrimaryAmount={cart.splitPrimaryAmount}
+            onChangeSplitPrimaryAmount={cart.setSplitPrimaryAmount}
+            paymentSplit={cart.paymentSplit}
+            cashDue={cart.cashDue}
+            cashReceived={cart.cashReceived}
+            onChangeCashReceived={cart.setCashReceived}
             notes={cart.notes}
             onChangeNotes={cart.setNotes}
             submittingOrder={submittingOrder}
@@ -327,6 +373,8 @@ function PosApplication() {
         summary={summaryReport}
         closing={closingService}
         onClose={() => setCloseModalOpen(false)}
+        onAddRappiInvoice={handleAddRappiInvoice}
+        onDeleteRappiInvoice={handleDeleteRappiInvoice}
         onPrintSummary={(summary) => {
           setCloseModalOpen(false);
           setPrintTarget({ kind: 'summary', summary });

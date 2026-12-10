@@ -1,12 +1,15 @@
 import { AlertTriangle, Download, Printer, X } from 'lucide-react';
 import { DailySummaryReport } from '../types/pos';
 import { formatCOP } from '../utils/formatters';
+import { RappiClosureSection } from './RappiClosureSection';
 
 interface CloseServiceModalProps {
   open: boolean;
   summary: DailySummaryReport;
   closing: boolean;
   onClose: () => void;
+  onAddRappiInvoice: (product: string, amount: number) => Promise<void>;
+  onDeleteRappiInvoice: (invoiceId: string) => Promise<void>;
   onPrintSummary: (summary: DailySummaryReport) => void;
   onDownloadCSV: (summary: DailySummaryReport) => void;
   onConfirmCloseService: () => Promise<void>;
@@ -17,6 +20,8 @@ export function CloseServiceModal({
   summary,
   closing,
   onClose,
+  onAddRappiInvoice,
+  onDeleteRappiInvoice,
   onPrintSummary,
   onDownloadCSV,
   onConfirmCloseService,
@@ -32,7 +37,7 @@ export function CloseServiceModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="close-service-title"
-        className="w-full max-w-2xl bg-white border border-neutral-200 rounded-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-2xl bg-white border border-neutral-200 rounded-2xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -59,18 +64,26 @@ export function CloseServiceModal({
 
         {/* Scrollable Report Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {/* Mandatory Pre-Closure Rappi Alert & Invoice Form */}
+          <RappiClosureSection
+            invoices={summary.rappiInvoices}
+            totalRappiRevenue={summary.totalRappiRevenue}
+            onAddInvoice={onAddRappiInvoice}
+            onDeleteInvoice={onDeleteRappiInvoice}
+          />
+
           {/* Top Summary Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 divide-x divide-neutral-200 border border-neutral-200 rounded-xl bg-neutral-50/70">
             <div className="p-3.5">
-              <p className="text-xs text-neutral-500">Pedidos del turno</p>
+              <p className="text-xs text-neutral-500">Pedidos local/dom.</p>
               <p className="font-mono tabular-nums text-xl font-bold text-neutral-900 mt-1">
                 {summary.totalOrders}
               </p>
             </div>
             <div className="p-3.5">
-              <p className="text-xs text-neutral-500">Unidades vendidas</p>
+              <p className="text-xs text-neutral-500">Facturas Rappi</p>
               <p className="font-mono tabular-nums text-xl font-bold text-neutral-900 mt-1">
-                {summary.totalUnitsSold}
+                {summary.rappiInvoicesCount}
               </p>
             </div>
             <div className="p-3.5">
@@ -87,25 +100,23 @@ export function CloseServiceModal({
             </div>
           </div>
 
-          {/* Payment Method Breakdown */}
+          {/* Payment Method Breakdown (Efectivo, Transferencia, Tarjeta, Rappi) */}
           <section className="space-y-2.5">
             <h3 className="text-sm font-bold text-neutral-900">
               Recaudo por medio de pago
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {summary.paymentBreakdown.map((entry) => (
                 <div
                   key={entry.method}
                   className="border border-neutral-200 rounded-xl p-3.5 bg-white"
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs text-neutral-500">
-                    <span className="font-semibold text-neutral-800">{entry.label}</span>
-                    <span className="font-mono tabular-nums">
-                      {entry.orderCount} {entry.orderCount === 1 ? 'pedido' : 'pedidos'}
-                    </span>
-                  </div>
-                  <p className="font-mono tabular-nums text-lg font-bold text-neutral-900 mt-1.5">
+                  <p className="text-xs font-semibold text-neutral-800">{entry.label}</p>
+                  <p className="font-mono tabular-nums text-base font-bold text-neutral-900 mt-1">
                     {formatCOP(entry.total)}
+                  </p>
+                  <p className="text-[11px] text-neutral-500 font-mono tabular-nums mt-0.5">
+                    {entry.orderCount} {entry.orderCount === 1 ? 'mov.' : 'movs.'}
                   </p>
                 </div>
               ))}
@@ -115,19 +126,21 @@ export function CloseServiceModal({
           {/* Product Sales Breakdown */}
           <section className="space-y-2.5">
             <h3 className="text-sm font-bold text-neutral-900">
-              Productos vendidos hoy
+              Detalle de ventas del día
             </h3>
-            {summary.productSales.length === 0 ? (
+            {summary.productSales.length === 0 &&
+            summary.totalDeliveryFees === 0 &&
+            summary.rappiInvoices.length === 0 ? (
               <div className="border border-neutral-200 rounded-xl p-5 text-center text-xs text-neutral-500">
-                No se registraron ventas de productos en este turno.
+                No se registraron ventas en este turno.
               </div>
             ) : (
               <div className="border border-neutral-200 rounded-xl overflow-hidden">
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="bg-neutral-50 border-b border-neutral-200 text-xs font-semibold text-neutral-500">
-                      <th className="py-2.5 px-4">Producto</th>
-                      <th className="py-2.5 px-4 text-right">Cantidad</th>
+                      <th className="py-2.5 px-4">Concepto / Producto</th>
+                      <th className="py-2.5 px-4 text-right">Cant.</th>
                       <th className="py-2.5 px-4 text-right">Total COP</th>
                     </tr>
                   </thead>
@@ -145,12 +158,40 @@ export function CloseServiceModal({
                         </td>
                       </tr>
                     ))}
+
+                    {summary.totalDeliveryFees > 0 && (
+                      <tr className="bg-neutral-50/40">
+                        <td className="py-2.5 px-4 text-neutral-800 font-medium">
+                          Envíos a domicilio
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono tabular-nums text-neutral-700">
+                          {summary.deliveryOrdersCount}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-neutral-900">
+                          {formatCOP(summary.totalDeliveryFees)}
+                        </td>
+                      </tr>
+                    )}
+
+                    {summary.rappiInvoices.map((inv) => (
+                      <tr key={inv.id} className="bg-amber-50/30">
+                        <td className="py-2.5 px-4 text-neutral-900 font-medium">
+                          Rappi · {inv.product}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono tabular-nums text-neutral-700">
+                          1
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-neutral-900">
+                          {formatCOP(inv.amount)}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                   <tfoot>
                     <tr className="bg-neutral-50 border-t border-neutral-200 font-bold text-neutral-900">
                       <td className="py-3 px-4">Gran total del turno</td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums">
-                        {summary.totalUnitsSold}
+                        {summary.totalUnitsSold + summary.rappiInvoicesCount}
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums text-[#EA580C]">
                         {formatCOP(summary.totalRevenue)}
@@ -198,9 +239,9 @@ export function CloseServiceModal({
           </div>
 
           <p className="text-xs text-neutral-500 leading-relaxed">
-            Al confirmar el cierre, se borrarán todos los pedidos del día en Firebase y el
-            consecutivo volverá a <strong>#1</strong>. Tu menú permanente y el nombre de tu local
-            seguirán guardados sin cambios.
+            Al confirmar el cierre, se borrarán todos los pedidos del día y las facturas Rappi
+            registradas en Firebase, reiniciando el consecutivo en <strong>#1</strong>. Tu menú
+            permanente y el nombre del local seguirán intactos.
           </p>
         </div>
 

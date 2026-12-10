@@ -1,6 +1,10 @@
-export type OrderType = 'local' | 'llevar';
+export type OrderType = 'local' | 'llevar' | 'domicilio';
 
-export type PaymentMethod = 'efectivo' | 'transferencia' | 'tarjeta';
+export type BasePaymentMethod = 'efectivo' | 'transferencia' | 'tarjeta';
+
+export type PaymentMethod = BasePaymentMethod | 'mixto';
+
+export type ConsolidationPaymentKey = BasePaymentMethod | 'rappi';
 
 export type OrderStatus = 'pendiente' | 'preparando' | 'listo' | 'entregado';
 
@@ -18,6 +22,10 @@ export const SCHEMA_LIMITS = {
   PRICE_MAX: 100_000_000,
   STORE_NAME_MAX: 60,
   CUSTOMER_MAX: 60,
+  DELIVERY_ADDRESS_MAX: 140,
+  DELIVERY_PHONE_MAX: 30,
+  DELIVERY_FEE_MAX: 10_000_000,
+  RAPPI_PRODUCT_MAX: 80,
   ORDER_NOTES_MAX: 200,
   ITEM_NOTE_MAX: 120,
   ORDER_ITEMS_MAX: 30,
@@ -66,6 +74,13 @@ export interface OrderLineItem {
   note: string;
 }
 
+export interface PaymentSplit {
+  primaryMethod: BasePaymentMethod;
+  primaryAmount: number;
+  secondaryMethod: BasePaymentMethod;
+  secondaryAmount: number;
+}
+
 export interface DailyOrder {
   id: string;
   ownerId: string;
@@ -73,6 +88,11 @@ export interface DailyOrder {
   customerOrTable: string;
   orderType: OrderType;
   paymentMethod: PaymentMethod;
+  paymentSplit?: PaymentSplit;
+  deliveryAddress?: string;
+  deliveryPhone?: string;
+  deliveryFee?: number;
+  cashReceived?: number;
   status: OrderStatus;
   items: OrderLineItem[];
   notes: string;
@@ -80,6 +100,15 @@ export interface DailyOrder {
   serviceDate: string;
   createdAt: Date | null;
   updatedAt: Date | null;
+}
+
+export interface RappiInvoice {
+  id: string;
+  ownerId: string;
+  product: string;
+  amount: number;
+  serviceDate: string;
+  createdAt: Date | null;
 }
 
 export interface ServiceCounter {
@@ -98,7 +127,7 @@ export interface ProductSalesRow {
 }
 
 export interface PaymentMethodSummary {
-  method: PaymentMethod;
+  method: ConsolidationPaymentKey;
   label: string;
   orderCount: number;
   total: number;
@@ -112,6 +141,11 @@ export interface DailySummaryReport {
   deliveredOrders: number;
   pendingOrders: number;
   totalUnitsSold: number;
+  deliveryOrdersCount: number;
+  totalDeliveryFees: number;
+  rappiInvoicesCount: number;
+  totalRappiRevenue: number;
+  rappiInvoices: RappiInvoice[];
   totalRevenue: number;
   lastOrderNumber: number;
   productSales: ProductSalesRow[];

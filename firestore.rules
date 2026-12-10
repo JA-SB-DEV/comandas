@@ -116,6 +116,33 @@ service cloud.firestore {
         && item.note.size() <= 120;
     }
 
+    function isValidPaymentSplit(split) {
+      return split is map
+        && split.keys().hasAll([
+          'primaryMethod',
+          'primaryAmount',
+          'secondaryMethod',
+          'secondaryAmount'
+        ])
+        && split.keys().hasOnly([
+          'primaryMethod',
+          'primaryAmount',
+          'secondaryMethod',
+          'secondaryAmount'
+        ])
+        && split.primaryMethod is string
+        && split.primaryMethod in ['efectivo', 'transferencia', 'tarjeta']
+        && split.secondaryMethod is string
+        && split.secondaryMethod in ['efectivo', 'transferencia', 'tarjeta']
+        && split.primaryMethod != split.secondaryMethod
+        && split.primaryAmount is number
+        && split.primaryAmount >= 0
+        && split.primaryAmount <= 500000000
+        && split.secondaryAmount is number
+        && split.secondaryAmount >= 0
+        && split.secondaryAmount <= 500000000;
+    }
+
     function isValidDailyOrder(data) {
       return data.keys().hasAll([
           'ownerId',
@@ -136,6 +163,11 @@ service cloud.firestore {
           'customerOrTable',
           'orderType',
           'paymentMethod',
+          'paymentSplit',
+          'deliveryAddress',
+          'deliveryPhone',
+          'deliveryFee',
+          'cashReceived',
           'status',
           'items',
           'notes',
@@ -152,8 +184,13 @@ service cloud.firestore {
         && data.customerOrTable.size() >= 1
         && data.customerOrTable.size() <= 60
         && data.orderType is string
-        && data.orderType in ['local', 'llevar']
-        && (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod in ['efectivo', 'transferencia', 'tarjeta']))
+        && data.orderType in ['local', 'llevar', 'domicilio']
+        && (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod in ['efectivo', 'transferencia', 'tarjeta', 'mixto']))
+        && (!('paymentSplit' in data) || isValidPaymentSplit(data.paymentSplit))
+        && (!('deliveryAddress' in data) || (data.deliveryAddress is string && data.deliveryAddress.size() <= 140))
+        && (!('deliveryPhone' in data) || (data.deliveryPhone is string && data.deliveryPhone.size() <= 30))
+        && (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 10000000))
+        && (!('cashReceived' in data) || (data.cashReceived is number && data.cashReceived >= 0 && data.cashReceived <= 500000000))
         && data.status is string
         && data.status in ['pendiente', 'preparando', 'listo', 'entregado']
         && data.items is list
@@ -168,6 +205,32 @@ service cloud.firestore {
         && isValidServiceDate(data.serviceDate)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyRappiOrder(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'product',
+          'amount',
+          'serviceDate',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'product',
+          'amount',
+          'serviceDate',
+          'createdAt'
+        ])
+        && isLocalStoreOwner(data.ownerId)
+        && data.product is string
+        && data.product.size() >= 1
+        && data.product.size() <= 80
+        && data.amount is number
+        && data.amount >= 0
+        && data.amount <= 100000000
+        && isValidServiceDate(data.serviceDate)
+        && data.createdAt is timestamp;
     }
 
     function isValidStatusTransition(prevStatus, nextStatus) {
@@ -251,6 +314,7 @@ service cloud.firestore {
       allow create: if isValidId(orderId)
         && isValidDailyOrder(incoming())
         && ('paymentMethod' in incoming())
+        && (incoming().paymentMethod != 'mixto' || ('paymentSplit' in incoming()))
         && incoming().status == 'pendiente'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -273,11 +337,29 @@ service cloud.firestore {
           )
           || (
             ('paymentMethod' in incoming())
-            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentMethod', 'updatedAt'])
+            && incoming().paymentMethod in ['efectivo', 'transferencia', 'tarjeta']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentMethod', 'paymentSplit', 'updatedAt'])
           )
         );
 
       allow delete: if isValidId(orderId)
+        && isLocalStoreOwner(existing().ownerId);
+    }
+
+    // --- Collection: dailyRappiOrders (Cleared in batch on Close Service) ---
+    match /dailyRappiOrders/{rappiId} {
+      allow get: if isValidId(rappiId)
+        && isLocalStoreOwner(existing().ownerId);
+
+      allow list: if isLocalStoreOwner(existing().ownerId);
+
+      allow create: if isValidId(rappiId)
+        && isValidDailyRappiOrder(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(rappiId)
         && isLocalStoreOwner(existing().ownerId);
     }
   }

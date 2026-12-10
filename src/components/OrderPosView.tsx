@@ -1,6 +1,13 @@
 import { Plus, Search, ShoppingBag, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { MenuItem, OrderLineItem, OrderType, PaymentMethod } from '../types/pos';
+import {
+  BasePaymentMethod,
+  MenuItem,
+  OrderLineItem,
+  OrderType,
+  PaymentMethod,
+  PaymentSplit,
+} from '../types/pos';
 import { formatCOP } from '../utils/formatters';
 import { OrderTicketPanel } from './OrderTicketPanel';
 
@@ -12,14 +19,32 @@ interface OrderPosViewProps {
   menuLoading: boolean;
   cartItems: OrderLineItem[];
   cartItemCount: number;
+  itemsSubtotal: number;
+  effectiveDeliveryFee: number;
   cartTotal: number;
   quantityByMenuId: Map<string, number>;
   customerOrTable: string;
   onChangeCustomerOrTable: (value: string) => void;
   orderType: OrderType;
   onChangeOrderType: (value: OrderType) => void;
+  deliveryAddress: string;
+  onChangeDeliveryAddress: (value: string) => void;
+  deliveryPhone: string;
+  onChangeDeliveryPhone: (value: string) => void;
+  deliveryFee: number;
+  onChangeDeliveryFee: (value: number) => void;
   paymentMethod: PaymentMethod;
   onChangePaymentMethod: (value: PaymentMethod) => void;
+  splitPrimaryMethod: BasePaymentMethod;
+  onChangeSplitPrimaryMethod: (value: BasePaymentMethod) => void;
+  splitSecondaryMethod: BasePaymentMethod;
+  onChangeSplitSecondaryMethod: (value: BasePaymentMethod) => void;
+  splitPrimaryAmount: number;
+  onChangeSplitPrimaryAmount: (value: number) => void;
+  paymentSplit?: PaymentSplit;
+  cashDue: number;
+  cashReceived: number;
+  onChangeCashReceived: (value: number) => void;
   notes: string;
   onChangeNotes: (value: string) => void;
   submittingOrder: boolean;
@@ -42,14 +67,32 @@ export function OrderPosView({
   menuLoading,
   cartItems,
   cartItemCount,
+  itemsSubtotal,
+  effectiveDeliveryFee,
   cartTotal,
   quantityByMenuId,
   customerOrTable,
   onChangeCustomerOrTable,
   orderType,
   onChangeOrderType,
+  deliveryAddress,
+  onChangeDeliveryAddress,
+  deliveryPhone,
+  onChangeDeliveryPhone,
+  deliveryFee,
+  onChangeDeliveryFee,
   paymentMethod,
   onChangePaymentMethod,
+  splitPrimaryMethod,
+  onChangeSplitPrimaryMethod,
+  splitSecondaryMethod,
+  onChangeSplitSecondaryMethod,
+  splitPrimaryAmount,
+  onChangeSplitPrimaryAmount,
+  paymentSplit,
+  cashDue,
+  cashReceived,
+  onChangeCashReceived,
   notes,
   onChangeNotes,
   submittingOrder,
@@ -86,6 +129,44 @@ export function OrderPosView({
     setMobileSheetOpen(false);
   };
 
+  const ticketProps = {
+    items: cartItems,
+    nextOrderNumber,
+    customerOrTable,
+    onChangeCustomerOrTable,
+    orderType,
+    onChangeOrderType,
+    deliveryAddress,
+    onChangeDeliveryAddress,
+    deliveryPhone,
+    onChangeDeliveryPhone,
+    deliveryFee,
+    onChangeDeliveryFee,
+    paymentMethod,
+    onChangePaymentMethod,
+    splitPrimaryMethod,
+    onChangeSplitPrimaryMethod,
+    splitSecondaryMethod,
+    onChangeSplitSecondaryMethod,
+    splitPrimaryAmount,
+    onChangeSplitPrimaryAmount,
+    paymentSplit,
+    cashDue,
+    cashReceived,
+    onChangeCashReceived,
+    notes,
+    onChangeNotes,
+    itemsSubtotal,
+    effectiveDeliveryFee,
+    total: cartTotal,
+    submitting: submittingOrder,
+    onUpdateQuantity,
+    onUpdateItemNote,
+    onRemoveItem,
+    onClearCart,
+    onSubmitOrder: handleSubmit,
+  };
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 pb-28 md:pb-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -118,7 +199,6 @@ export function OrderPosView({
             </div>
           </div>
 
-          {/* Interactive category filter tabs */}
           {categories.length > 0 && (
             <div
               role="tablist"
@@ -147,7 +227,6 @@ export function OrderPosView({
             </div>
           )}
 
-          {/* Menu grid states */}
           {menuLoading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {Array.from({ length: 6 }).map((_, index) => (
@@ -261,25 +340,7 @@ export function OrderPosView({
 
         {/* Desktop Sticky Ticket Panel */}
         <aside className="hidden lg:block lg:col-span-4 sticky top-20">
-          <OrderTicketPanel
-            items={cartItems}
-            nextOrderNumber={nextOrderNumber}
-            customerOrTable={customerOrTable}
-            onChangeCustomerOrTable={onChangeCustomerOrTable}
-            orderType={orderType}
-            onChangeOrderType={onChangeOrderType}
-            paymentMethod={paymentMethod}
-            onChangePaymentMethod={onChangePaymentMethod}
-            notes={notes}
-            onChangeNotes={onChangeNotes}
-            total={cartTotal}
-            submitting={submittingOrder}
-            onUpdateQuantity={onUpdateQuantity}
-            onUpdateItemNote={onUpdateItemNote}
-            onRemoveItem={onRemoveItem}
-            onClearCart={onClearCart}
-            onSubmitOrder={handleSubmit}
-          />
+          <OrderTicketPanel {...ticketProps} />
         </aside>
       </div>
 
@@ -310,23 +371,7 @@ export function OrderPosView({
         >
           <div className="w-full p-2" onClick={(e) => e.stopPropagation()}>
             <OrderTicketPanel
-              items={cartItems}
-              nextOrderNumber={nextOrderNumber}
-              customerOrTable={customerOrTable}
-              onChangeCustomerOrTable={onChangeCustomerOrTable}
-              orderType={orderType}
-              onChangeOrderType={onChangeOrderType}
-              paymentMethod={paymentMethod}
-              onChangePaymentMethod={onChangePaymentMethod}
-              notes={notes}
-              onChangeNotes={onChangeNotes}
-              total={cartTotal}
-              submitting={submittingOrder}
-              onUpdateQuantity={onUpdateQuantity}
-              onUpdateItemNote={onUpdateItemNote}
-              onRemoveItem={onRemoveItem}
-              onClearCart={onClearCart}
-              onSubmitOrder={handleSubmit}
+              {...ticketProps}
               onCloseMobileSheet={() => setMobileSheetOpen(false)}
             />
           </div>

@@ -1,7 +1,12 @@
 import { Printer, X } from 'lucide-react';
 import { useState } from 'react';
 import { DailyOrder, DailySummaryReport, PaperWidth } from '../types/pos';
-import { formatCOP, formatOrderDateTime, PAYMENT_METHOD_LABEL } from '../utils/formatters';
+import {
+  formatCOP,
+  formatOrderDateTime,
+  ORDER_TYPE_LABEL,
+  PAYMENT_METHOD_LABEL,
+} from '../utils/formatters';
 
 export type PrintTarget =
   | { kind: 'order'; order: DailyOrder }
@@ -106,7 +111,7 @@ export function PrintComandaModal({ target, storeName, onClose }: PrintComandaMo
                   <div className="flex justify-between gap-2">
                     <span>Tipo:</span>
                     <span className="font-bold uppercase">
-                      {target.order.orderType === 'llevar' ? 'PARA LLEVAR' : 'EN LOCAL'}
+                      {ORDER_TYPE_LABEL[target.order.orderType]}
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
@@ -115,10 +120,38 @@ export function PrintComandaModal({ target, storeName, onClose }: PrintComandaMo
                       {PAYMENT_METHOD_LABEL[target.order.paymentMethod]}
                     </span>
                   </div>
+                  {target.order.paymentMethod === 'mixto' && target.order.paymentSplit && (
+                    <div className="text-[11px] space-y-0.5 pt-0.5">
+                      <div className="flex justify-between gap-2">
+                        <span>- {PAYMENT_METHOD_LABEL[target.order.paymentSplit.primaryMethod]}:</span>
+                        <span className="tabular-nums">
+                          {formatCOP(target.order.paymentSplit.primaryAmount)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span>- {PAYMENT_METHOD_LABEL[target.order.paymentSplit.secondaryMethod]}:</span>
+                        <span className="tabular-nums">
+                          {formatCOP(target.order.paymentSplit.secondaryAmount)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                   <div className="flex justify-between gap-2">
                     <span>Mesa/Cliente:</span>
                     <span className="font-bold text-right">{target.order.customerOrTable}</span>
                   </div>
+                  {target.order.orderType === 'domicilio' && target.order.deliveryAddress && (
+                    <div>
+                      <span className="font-bold">Dir: </span>
+                      <span>{target.order.deliveryAddress}</span>
+                    </div>
+                  )}
+                  {target.order.orderType === 'domicilio' && target.order.deliveryPhone && (
+                    <div className="flex justify-between gap-2">
+                      <span>Tel:</span>
+                      <span className="tabular-nums font-bold">{target.order.deliveryPhone}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-2 border-b border-dashed border-black pb-2.5">
@@ -141,6 +174,14 @@ export function PrintComandaModal({ target, storeName, onClose }: PrintComandaMo
                       )}
                     </div>
                   ))}
+                  {target.order.orderType === 'domicilio' && (target.order.deliveryFee ?? 0) > 0 && (
+                    <div className="flex justify-between gap-2 pt-1 border-t border-black/20">
+                      <span>Envío domicilio</span>
+                      <span className="tabular-nums font-bold">
+                        {formatCOP(target.order.deliveryFee ?? 0)}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {target.order.notes && (
@@ -150,9 +191,38 @@ export function PrintComandaModal({ target, storeName, onClose }: PrintComandaMo
                   </div>
                 )}
 
-                <div className="flex justify-between items-baseline text-sm font-extrabold pt-0.5">
-                  <span>TOTAL COP</span>
-                  <span className="tabular-nums">{formatCOP(target.order.total)}</span>
+                <div className="space-y-1">
+                  <div className="flex justify-between items-baseline text-sm font-extrabold">
+                    <span>TOTAL COP</span>
+                    <span className="tabular-nums">{formatCOP(target.order.total)}</span>
+                  </div>
+                  {target.order.cashReceived && target.order.cashReceived > 0 && (
+                    <>
+                      <div className="flex justify-between text-[11px]">
+                        <span>Efectivo recibido:</span>
+                        <span className="tabular-nums">
+                          {formatCOP(target.order.cashReceived)}
+                        </span>
+                      </div>
+                      {(() => {
+                        const cashPortion =
+                          target.order.paymentMethod === 'mixto' && target.order.paymentSplit
+                            ? target.order.paymentSplit.primaryMethod === 'efectivo'
+                              ? target.order.paymentSplit.primaryAmount
+                              : target.order.paymentSplit.secondaryMethod === 'efectivo'
+                                ? target.order.paymentSplit.secondaryAmount
+                                : 0
+                            : target.order.total;
+                        const change = target.order.cashReceived - cashPortion;
+                        return change >= 0 ? (
+                          <div className="flex justify-between text-[11px] font-bold">
+                            <span>Devuelta:</span>
+                            <span className="tabular-nums">{formatCOP(change)}</span>
+                          </div>
+                        ) : null;
+                      })()}
+                    </>
+                  )}
                 </div>
 
                 <p className="text-center text-[10px] pt-2 border-t border-dashed border-black">
@@ -177,13 +247,13 @@ export function PrintComandaModal({ target, storeName, onClose }: PrintComandaMo
                     <span className="tabular-nums">{target.summary.serviceDate}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Pedidos del turno:</span>
+                    <span>Pedidos local/dom.:</span>
                     <span className="tabular-nums font-bold">{target.summary.totalOrders}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Unidades vendidas:</span>
+                    <span>Facturas Rappi:</span>
                     <span className="tabular-nums font-bold">
-                      {target.summary.totalUnitsSold}
+                      {target.summary.rappiInvoicesCount}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -210,22 +280,42 @@ export function PrintComandaModal({ target, storeName, onClose }: PrintComandaMo
                 {/* Product sales breakdown */}
                 <div className="space-y-1.5 border-b border-dashed border-black pb-2.5">
                   <div className="flex justify-between font-bold border-b border-black/30 pb-1">
-                    <span>PRODUCTOS VENDIDOS</span>
+                    <span>PRODUCTOS / VENTAS</span>
                     <span>TOTAL</span>
                   </div>
-                  {target.summary.productSales.length === 0 ? (
-                    <p className="text-center italic">Sin productos vendidos</p>
+                  {target.summary.productSales.length === 0 &&
+                  target.summary.totalDeliveryFees === 0 &&
+                  target.summary.rappiInvoices.length === 0 ? (
+                    <p className="text-center italic">Sin ventas registradas</p>
                   ) : (
-                    target.summary.productSales.map((row) => (
-                      <div key={row.key} className="flex justify-between gap-2 items-start">
-                        <span>
-                          {row.quantitySold}x {row.name}
-                        </span>
-                        <span className="tabular-nums shrink-0 font-bold">
-                          {formatCOP(row.revenue)}
-                        </span>
-                      </div>
-                    ))
+                    <>
+                      {target.summary.productSales.map((row) => (
+                        <div key={row.key} className="flex justify-between gap-2 items-start">
+                          <span>
+                            {row.quantitySold}x {row.name}
+                          </span>
+                          <span className="tabular-nums shrink-0 font-bold">
+                            {formatCOP(row.revenue)}
+                          </span>
+                        </div>
+                      ))}
+                      {target.summary.totalDeliveryFees > 0 && (
+                        <div className="flex justify-between gap-2 items-start">
+                          <span>{target.summary.deliveryOrdersCount}x Envíos domicilio</span>
+                          <span className="tabular-nums shrink-0 font-bold">
+                            {formatCOP(target.summary.totalDeliveryFees)}
+                          </span>
+                        </div>
+                      )}
+                      {target.summary.rappiInvoices.map((inv) => (
+                        <div key={inv.id} className="flex justify-between gap-2 items-start">
+                          <span>Rappi: {inv.product}</span>
+                          <span className="tabular-nums shrink-0 font-bold">
+                            {formatCOP(inv.amount)}
+                          </span>
+                        </div>
+                      ))}
+                    </>
                   )}
                 </div>
 

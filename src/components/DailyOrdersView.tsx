@@ -9,14 +9,15 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { DailyOrder, OrderStatus, PaymentMethod } from '../types/pos';
+import { BasePaymentMethod, DailyOrder, OrderStatus } from '../types/pos';
 import {
+  BASE_PAYMENT_METHODS,
   formatCOP,
   formatOrderTime,
   NEXT_STATUS_ACTION_LABEL,
   ORDER_STATUS_LABEL,
+  ORDER_TYPE_LABEL,
   PAYMENT_METHOD_LABEL,
-  PAYMENT_METHODS,
 } from '../utils/formatters';
 
 interface DailyOrdersViewProps {
@@ -33,7 +34,7 @@ interface DailyOrdersViewProps {
   nextOrderNumber: number;
   loading: boolean;
   onAdvanceStatus: (order: DailyOrder) => Promise<void>;
-  onChangePaymentMethod: (orderId: string, method: PaymentMethod) => Promise<void>;
+  onChangePaymentMethod: (orderId: string, method: BasePaymentMethod) => Promise<void>;
   onDeleteOrder: (orderId: string) => Promise<void>;
   onPrintOrder: (order: DailyOrder) => void;
   onOpenCloseService: () => void;
@@ -305,7 +306,7 @@ export function DailyOrdersView({
                         </h3>
                       </div>
                       <p className="text-xs text-neutral-500 mt-1">
-                        <span>{order.orderType === 'llevar' ? 'Para llevar' : 'En local'}</span>
+                        <span>{ORDER_TYPE_LABEL[order.orderType]}</span>
                         <span aria-hidden="true"> · </span>
                         <span>{PAYMENT_METHOD_LABEL[order.paymentMethod]}</span>
                         <span aria-hidden="true"> · </span>
@@ -319,6 +320,33 @@ export function DailyOrdersView({
                       <StatusIndicator status={order.status} />
                     </div>
                   </div>
+
+                  {/* Delivery details */}
+                  {order.orderType === 'domicilio' &&
+                    (order.deliveryAddress || order.deliveryPhone || (order.deliveryFee ?? 0) > 0) && (
+                      <div className="rounded-xl bg-neutral-50 border border-neutral-200/80 px-3 py-2 text-xs text-neutral-700 space-y-0.5">
+                        {order.deliveryAddress && (
+                          <p>
+                            <span className="font-semibold text-neutral-900">Dir: </span>
+                            {order.deliveryAddress}
+                          </p>
+                        )}
+                        {order.deliveryPhone && (
+                          <p>
+                            <span className="font-semibold text-neutral-900">Tel: </span>
+                            <span className="font-mono tabular-nums">{order.deliveryPhone}</span>
+                          </p>
+                        )}
+                        {(order.deliveryFee ?? 0) > 0 && (
+                          <p>
+                            <span className="font-semibold text-neutral-900">Envío: </span>
+                            <span className="font-mono tabular-nums">
+                              {formatCOP(order.deliveryFee ?? 0)}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                   {/* Line items */}
                   <ul className="space-y-2">
@@ -351,6 +379,15 @@ export function DailyOrdersView({
                       {order.notes}
                     </div>
                   )}
+
+                  {order.paymentMethod === 'mixto' && order.paymentSplit && (
+                    <div className="text-xs text-neutral-600 font-mono tabular-nums">
+                      {PAYMENT_METHOD_LABEL[order.paymentSplit.primaryMethod]}{' '}
+                      {formatCOP(order.paymentSplit.primaryAmount)} +{' '}
+                      {PAYMENT_METHOD_LABEL[order.paymentSplit.secondaryMethod]}{' '}
+                      {formatCOP(order.paymentSplit.secondaryAmount)}
+                    </div>
+                  )}
                 </div>
 
                 {/* Footer total + controls */}
@@ -358,17 +395,20 @@ export function DailyOrdersView({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-medium text-neutral-500">Pago:</span>
-                      {order.status !== 'entregado' ? (
+                      {order.status !== 'entregado' && order.paymentMethod !== 'mixto' ? (
                         <select
                           aria-label={`Medio de pago pedido #${order.orderNumber}`}
                           value={order.paymentMethod}
                           disabled={isBusy}
                           onChange={(e) =>
-                            void onChangePaymentMethod(order.id, e.target.value as PaymentMethod)
+                            void onChangePaymentMethod(
+                              order.id,
+                              e.target.value as BasePaymentMethod
+                            )
                           }
                           className="min-h-[32px] px-2 py-1 rounded-lg border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-800 focus:outline-none focus:border-[#EA580C] cursor-pointer"
                         >
-                          {PAYMENT_METHODS.map((method) => (
+                          {BASE_PAYMENT_METHODS.map((method) => (
                             <option key={method} value={method}>
                               {PAYMENT_METHOD_LABEL[method]}
                             </option>

@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -13,15 +14,18 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  BasePaymentMethod,
   DailyOrder,
   DEFAULT_STORE_NAME,
   OrderLineItem,
   OrderStatus,
   OrderType,
   PaymentMethod,
+  PaymentSplit,
   SCHEMA_LIMITS,
 } from '../types/pos';
 import {
+  BASE_PAYMENT_METHODS,
   getTodayServiceDate,
   NEXT_ORDER_STATUS,
   PAYMENT_METHODS,
@@ -31,6 +35,7 @@ import { db } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
 
 const ORDERS_COLLECTION = 'dailyOrders';
+const RAPPI_COLLECTION = 'dailyRappiOrders';
 const COUNTERS_COLLECTION = 'serviceCounters';
 
 export interface CreateOrderInput {
@@ -39,6 +44,11 @@ export interface CreateOrderInput {
   customerOrTable: string;
   orderType: OrderType;
   paymentMethod: PaymentMethod;
+  paymentSplit?: PaymentSplit;
+  deliveryAddress?: string;
+  deliveryPhone?: string;
+  deliveryFee?: number;
+  cashReceived?: number;
   items: OrderLineItem[];
   notes: string;
 }
@@ -53,23 +63,70 @@ function sanitizeLineItems(items: OrderLineItem[]): OrderLineItem[] {
   }));
 }
 
+function sanitizePaymentSplit(
+  split: PaymentSplit | undefined,
+  total: number
+): PaymentSplit | undefined {
+  if (!split) return undefined;
+  const primaryMethod: BasePaymentMethod = BASE_PAYMENT_METHODS.includes(split.primaryMethod)
+    ? split.primaryMethod
+    : 'efectivo';
+  const secondaryMethod: BasePaymentMethod =
+    BASE_PAYMENT_METHODS.includes(split.secondaryMethod) &&
+    split.secondaryMethod !== primaryMethod
+      ? split.secondaryMethod
+      : primaryMethod === 'efectivo'
+        ? 'transferencia'
+        : 'efectivo';
+  const primaryAmount = Math.min(total, Math.max(0, Math.round(split.primaryAmount || 0)));
+  const secondaryAmount = Math.max(0, total - primaryAmount);
+  return {
+    primaryMethod,
+    primaryAmount,
+    secondaryMethod,
+    secondaryAmount,
+  };
+}
+
 export async function createDailyOrderAtomic(input: CreateOrderInput): Promise<DailyOrder> {
   const cleanItems = sanitizeLineItems(input.items);
   if (cleanItems.length === 0) {
     throw new Error('Agrega al menos un producto para enviar el pedido.');
   }
 
+  const isDelivery = input.orderType === 'domicilio';
+  const deliveryFee = isDelivery
+    ? Math.min(
+        SCHEMA_LIMITS.DELIVERY_FEE_MAX,
+        Math.max(0, Math.round(Number(input.deliveryFee) || 0))
+      )
+    : 0;
+  const deliveryAddress = isDelivery
+    ? sanitizeText(input.deliveryAddress || '', SCHEMA_LIMITS.DELIVERY_ADDRESS_MAX)
+    : '';
+  const deliveryPhone = isDelivery
+    ? sanitizeText(input.deliveryPhone || '', SCHEMA_LIMITS.DELIVERY_PHONE_MAX)
+    : '';
+
   const customerOrTable =
     sanitizeText(input.customerOrTable, SCHEMA_LIMITS.CUSTOMER_MAX) ||
-    (input.orderType === 'llevar' ? 'Para llevar' : 'Mostrador');
+    (isDelivery ? 'Domicilio' : input.orderType === 'llevar' ? 'Para llevar' : 'Mostrador');
   const notes = sanitizeText(input.notes, SCHEMA_LIMITS.ORDER_NOTES_MAX);
   const storeName =
     sanitizeText(input.storeName, SCHEMA_LIMITS.STORE_NAME_MAX) || DEFAULT_STORE_NAME;
   const serviceDate = getTodayServiceDate();
-  const total = Math.min(
-    SCHEMA_LIMITS.ORDER_TOTAL_MAX,
-    cleanItems.reduce((acc, item) => acc + item.price * item.quantity, 0)
-  );
+  const itemsSubtotal = cleanItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  const total = Math.min(SCHEMA_LIMITS.ORDER_TOTAL_MAX, itemsSubtotal + deliveryFee);
+
+  const safePaymentMethod: PaymentMethod = PAYMENT_METHODS.includes(input.paymentMethod)
+    ? input.paymentMethod
+    : 'efectivo';
+  const safeSplit =
+    safePaymentMethod === 'mixto' ? sanitizePaymentSplit(input.paymentSplit, total) : undefined;
+  const safeCashReceived =
+    input.cashReceived && input.cashReceived > 0
+      ? Math.min(SCHEMA_LIMITS.ORDER_TOTAL_MAX, Math.round(input.cashReceived))
+      : undefined;
 
   const counterRef = doc(db, COUNTERS_COLLECTION, input.ownerId);
   const orderRef = doc(collection(db, ORDERS_COLLECTION));
@@ -97,11 +154,7 @@ export async function createDailyOrderAtomic(input: CreateOrderInput): Promise<D
         });
       }
 
-      const safePaymentMethod: PaymentMethod = PAYMENT_METHODS.includes(input.paymentMethod)
-        ? input.paymentMethod
-        : 'efectivo';
-
-      transaction.set(orderRef, {
+      const payload: Record<string, unknown> = {
         ownerId: input.ownerId,
         orderNumber: nextOrderNumber,
         customerOrTable,
@@ -114,15 +167,24 @@ export async function createDailyOrderAtomic(input: CreateOrderInput): Promise<D
         serviceDate,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+
+      if (safeSplit) payload.paymentSplit = safeSplit;
+      if (isDelivery) {
+        if (deliveryAddress) payload.deliveryAddress = deliveryAddress;
+        if (deliveryPhone) payload.deliveryPhone = deliveryPhone;
+        payload.deliveryFee = deliveryFee;
+      }
+      if (safeCashReceived !== undefined) {
+        payload.cashReceived = safeCashReceived;
+      }
+
+      transaction.set(orderRef, payload);
 
       return nextOrderNumber;
     });
 
     const now = new Date();
-    const safePaymentMethod: PaymentMethod = PAYMENT_METHODS.includes(input.paymentMethod)
-      ? input.paymentMethod
-      : 'efectivo';
     return {
       id: orderRef.id,
       ownerId: input.ownerId,
@@ -130,6 +192,11 @@ export async function createDailyOrderAtomic(input: CreateOrderInput): Promise<D
       customerOrTable,
       orderType: input.orderType,
       paymentMethod: safePaymentMethod,
+      paymentSplit: safeSplit,
+      deliveryAddress: deliveryAddress || undefined,
+      deliveryPhone: deliveryPhone || undefined,
+      deliveryFee: isDelivery ? deliveryFee : undefined,
+      cashReceived: safeCashReceived,
       status: 'pendiente',
       items: cleanItems,
       notes,
@@ -164,15 +231,16 @@ export async function advanceOrderStatus(
 
 export async function updateOrderPaymentMethod(
   orderId: string,
-  paymentMethod: PaymentMethod
+  paymentMethod: BasePaymentMethod
 ): Promise<void> {
-  const safeMethod: PaymentMethod = PAYMENT_METHODS.includes(paymentMethod)
+  const safeMethod: BasePaymentMethod = BASE_PAYMENT_METHODS.includes(paymentMethod)
     ? paymentMethod
     : 'efectivo';
   const orderRef = doc(db, ORDERS_COLLECTION, orderId);
   try {
     await updateDoc(orderRef, {
       paymentMethod: safeMethod,
+      paymentSplit: deleteField(),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -219,31 +287,34 @@ export async function updateStoreName(ownerId: string, rawStoreName: string): Pr
 }
 
 /**
- * Deletes every daily order for the store in safe batches (max 450 ops/batch)
+ * Deletes every daily order AND daily Rappi invoice for the store in safe batches
  * and resets the daily consecutive counter back to 0 so next shift begins at #1.
  * Permanent menuItems are never touched.
  */
 export async function closeDailyService(
   ownerId: string,
   storeName: string
-): Promise<{ deletedCount: number }> {
+): Promise<{ deletedOrders: number; deletedRappi: number }> {
   const ordersQuery = query(collection(db, ORDERS_COLLECTION), where('ownerId', '==', ownerId));
-  let snapshot;
+  const rappiQuery = query(collection(db, RAPPI_COLLECTION), where('ownerId', '==', ownerId));
+
+  let ordersSnap;
+  let rappiSnap;
   try {
-    snapshot = await getDocs(ordersQuery);
+    [ordersSnap, rappiSnap] = await Promise.all([getDocs(ordersQuery), getDocs(rappiQuery)]);
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, ORDERS_COLLECTION);
+    handleFirestoreError(error, OperationType.LIST, `${ORDERS_COLLECTION}/${RAPPI_COLLECTION}`);
   }
 
-  const docs = snapshot.docs;
+  const allRefs = [...ordersSnap.docs.map((d) => d.ref), ...rappiSnap.docs.map((d) => d.ref)];
   const BATCH_LIMIT = 450;
 
   try {
-    for (let i = 0; i < docs.length; i += BATCH_LIMIT) {
+    for (let i = 0; i < allRefs.length; i += BATCH_LIMIT) {
       const batch = writeBatch(db);
-      const chunk = docs.slice(i, i + BATCH_LIMIT);
-      for (const orderDoc of chunk) {
-        batch.delete(orderDoc.ref);
+      const chunk = allRefs.slice(i, i + BATCH_LIMIT);
+      for (const ref of chunk) {
+        batch.delete(ref);
       }
       await batch.commit();
     }
@@ -268,7 +339,10 @@ export async function closeDailyService(
       });
     }
 
-    return { deletedCount: docs.length };
+    return {
+      deletedOrders: ordersSnap.docs.length,
+      deletedRappi: rappiSnap.docs.length,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${ORDERS_COLLECTION} (closeDailyService)`);
   }

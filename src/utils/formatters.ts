@@ -1,4 +1,10 @@
-import { OrderStatus, PaymentMethod } from '../types/pos';
+import {
+  BasePaymentMethod,
+  ConsolidationPaymentKey,
+  OrderStatus,
+  OrderType,
+  PaymentMethod,
+} from '../types/pos';
 
 const copFormatter = new Intl.NumberFormat('es-CO', {
   maximumFractionDigits: 0,
@@ -50,6 +56,12 @@ export function sanitizeText(value: string, maxLength: number): string {
   return value.trim().slice(0, maxLength);
 }
 
+export const ORDER_TYPE_LABEL: Record<OrderType, string> = {
+  local: 'En local',
+  llevar: 'Para llevar',
+  domicilio: 'Domicilio',
+};
+
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   pendiente: 'Pendiente',
   preparando: 'En preparación',
@@ -71,10 +83,38 @@ export const NEXT_STATUS_ACTION_LABEL: Record<OrderStatus, string | null> = {
   entregado: null,
 };
 
-export const PAYMENT_METHODS: PaymentMethod[] = ['efectivo', 'transferencia', 'tarjeta'];
+export const BASE_PAYMENT_METHODS: BasePaymentMethod[] = [
+  'efectivo',
+  'transferencia',
+  'tarjeta',
+];
+
+export const PAYMENT_METHODS: PaymentMethod[] = [
+  'efectivo',
+  'transferencia',
+  'tarjeta',
+  'mixto',
+];
+
+export const CONSOLIDATION_PAYMENT_KEYS: ConsolidationPaymentKey[] = [
+  'efectivo',
+  'transferencia',
+  'tarjeta',
+  'rappi',
+];
 
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   efectivo: 'Efectivo',
   transferencia: 'Transferencia',
   tarjeta: 'Tarjeta',
+  mixto: 'Mixto',
 };
+
+export const CONSOLIDATION_PAYMENT_LABEL: Record<ConsolidationPaymentKey, string> = {
+  efectivo: 'Efectivo',
+  transferencia: 'Transferencia',
+  tarjeta: 'Tarjeta',
+  rappi: 'Rappi',
+};
+
+export const COLOMBIAN_QUICK_BILLS = [20000, 50000, 100000] as const;
