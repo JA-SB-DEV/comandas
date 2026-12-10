@@ -63,15 +63,20 @@ export function useDirectPrinter(): DirectPrinterState {
   useEffect(() => {
     let cancelled = false;
     const tryReconnect = async () => {
-      const initial = loadPrinterSettings();
-      let info: ConnectedPrinterInfo | null = null;
-      if (initial.transport === 'serial' && capabilities.serial) {
-        info = await reconnectSerialPrinter(initial.baudRate);
-      } else if (initial.transport === 'usb' && capabilities.usb) {
-        info = await reconnectUsbPrinter();
-      }
-      if (!cancelled && info) {
-        setConnectedPrinter(info);
+      if (capabilities.isEmbeddedIframe) return;
+      try {
+        const initial = loadPrinterSettings();
+        let info: ConnectedPrinterInfo | null = null;
+        if (initial.transport === 'serial' && capabilities.serial) {
+          info = await reconnectSerialPrinter(initial.baudRate);
+        } else if (initial.transport === 'usb' && capabilities.usb) {
+          info = await reconnectUsbPrinter();
+        }
+        if (!cancelled && info) {
+          setConnectedPrinter(info);
+        }
+      } catch {
+        // Silently ignore auto-reconnect errors (e.g., restricted permissions policy)
       }
     };
     void tryReconnect();
@@ -87,7 +92,7 @@ export function useDirectPrinter(): DirectPrinterState {
       cancelled = true;
       unsubscribe();
     };
-  }, [capabilities.serial, capabilities.usb]);
+  }, [capabilities.isEmbeddedIframe, capabilities.serial, capabilities.usb]);
 
   const connect = useCallback(async (): Promise<boolean> => {
     setConnecting(true);

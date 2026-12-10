@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { CloseServiceModal } from './components/CloseServiceModal';
 import { DailyOrdersView } from './components/DailyOrdersView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -73,6 +73,7 @@ function PosApplication() {
 
   const [activeView, setActiveView] = useState<AppView>('pos');
   const [submittingOrder, setSubmittingOrder] = useState(false);
+  const submittingOrderRef = useRef(false);
   const [seedingMenu, setSeedingMenu] = useState(false);
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [closingService, setClosingService] = useState(false);
@@ -162,7 +163,8 @@ function PosApplication() {
   );
 
   const handleSubmitOrder = async (shouldPrint: boolean) => {
-    if (!uid || cart.items.length === 0) return;
+    if (!uid || cart.items.length === 0 || submittingOrderRef.current) return;
+    submittingOrderRef.current = true;
     setSubmittingOrder(true);
     try {
       const createdOrder = await createDailyOrderAtomic({
@@ -202,6 +204,7 @@ function PosApplication() {
     } catch {
       showToast('No se pudo guardar el pedido. Verifica tu conexión.', 'error');
     } finally {
+      submittingOrderRef.current = false;
       setSubmittingOrder(false);
     }
   };

@@ -34,6 +34,7 @@ export interface PrinterCapabilities {
   serial: boolean;
   usb: boolean;
   isSecureContext: boolean;
+  isEmbeddedIframe: boolean;
 }
 
 export interface ConnectedPrinterInfo {

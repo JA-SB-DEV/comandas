@@ -35,11 +35,21 @@ function getUsbApi(): WebUsbNavigator | null {
   return nav.usb ?? null;
 }
 
+function detectEmbeddedIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 export function getPrinterCapabilities(): PrinterCapabilities {
   return {
     serial: getSerialApi() !== null,
     usb: getUsbApi() !== null,
     isSecureContext: typeof window !== 'undefined' ? window.isSecureContext : false,
+    isEmbeddedIframe: detectEmbeddedIframe(),
   };
 }
 
@@ -107,6 +117,10 @@ export function translatePrinterError(err: unknown, transport: 'serial' | 'usb')
       return 'No seleccionaste ninguna impresora.';
     }
     if (err.name === 'SecurityError') {
+      const msg = err.message.toLowerCase();
+      if (msg.includes('permissions policy') || msg.includes('disallowed')) {
+        return 'La vista previa embebida bloquea puertos USB/Serial por seguridad. Abre Comanda Fácil en una pestaña independiente o en la app instalada (PWA) en tu PC para conectar la impresora.';
+      }
       return transport === 'usb'
         ? 'Windows bloqueó el acceso USB directo porque la impresora ya tiene driver instalado. Cambia a modo "Puerto Serial / COM" o usa un puerto COM virtual.'
         : 'Permiso denegado por el navegador para abrir el puerto.';
@@ -209,11 +223,12 @@ export async function connectSerialPrinter(
 export async function reconnectSerialPrinter(
   baudRate: SerialBaudRate
 ): Promise<ConnectedPrinterInfo | null> {
+  if (detectEmbeddedIframe()) return null;
   const api = getSerialApi();
   if (!api) return null;
-  const ports = await api.getPorts();
-  if (ports.length === 0) return null;
   try {
+    const ports = await api.getPorts();
+    if (ports.length === 0) return null;
     return await openSerialPortInternal(ports[0], baudRate);
   } catch {
     return null;
@@ -230,11 +245,12 @@ export async function connectUsbPrinter(): Promise<ConnectedPrinterInfo> {
 }
 
 export async function reconnectUsbPrinter(): Promise<ConnectedPrinterInfo | null> {
+  if (detectEmbeddedIframe()) return null;
   const api = getUsbApi();
   if (!api) return null;
-  const devices = await api.getDevices();
-  if (devices.length === 0) return null;
   try {
+    const devices = await api.getDevices();
+    if (devices.length === 0) return null;
     return await openUsbDeviceInternal(devices[0]);
   } catch {
     return null;
@@ -292,12 +308,28 @@ export function subscribeHardwareDisconnect(onDisconnect: () => void): () => voi
     }
   };
 
-  serialApi?.addEventListener('disconnect', handleSerialDisconnect);
-  usbApi?.addEventListener('disconnect', handleUsbDisconnect);
+  try {
+    serialApi?.addEventListener('disconnect', handleSerialDisconnect);
+  } catch {
+    // Ignore when blocked by iframe permissions policy
+  }
+  try {
+    usbApi?.addEventListener('disconnect', handleUsbDisconnect);
+  } catch {
+    // Ignore when blocked by iframe permissions policy
+  }
 
   return () => {
-    serialApi?.removeEventListener('disconnect', handleSerialDisconnect);
-    usbApi?.removeEventListener('disconnect', handleUsbDisconnect);
+    try {
+      serialApi?.removeEventListener('disconnect', handleSerialDisconnect);
+    } catch {
+      // Ignore cleanup errors
+    }
+    try {
+      usbApi?.removeEventListener('disconnect', handleUsbDisconnect);
+    } catch {
+      // Ignore cleanup errors
+    }
   };
 }
 

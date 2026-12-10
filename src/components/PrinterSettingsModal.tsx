@@ -118,8 +118,27 @@ export function PrinterSettingsModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
+          {/* Embedded iframe notice */}
+          {capabilities.isEmbeddedIframe && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold">Estás en una vista previa embebida</p>
+                <p>
+                  Por seguridad del navegador, los puertos USB y Serial solo se pueden abrir desde
+                  una <strong>pestaña independiente de Chrome/Edge</strong> o desde la{' '}
+                  <strong>app instalada (PWA) en tu PC</strong>. Mientras tanto, la impresión normal
+                  del navegador sigue funcionando aquí.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Unsupported browser notice */}
-          {!anySupported && (
+          {!anySupported && !capabilities.isEmbeddedIframe && (
             <div
               role="alert"
               className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-start gap-2.5"

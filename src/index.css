@@ -25,40 +25,49 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Dedicated print layout for thermal 58mm/80mm & standard printers (no window.open needed) */
+/* Dedicated print sheet (rendered outside #root via React portal) */
+#comanda-print-sheet {
+  display: none;
+}
+
 @media print {
   @page {
-    margin: 4mm;
+    margin: 2mm;
+    size: auto;
   }
 
+  html,
   body {
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
+    overflow: visible !important;
   }
 
-  body * {
-    visibility: hidden !important;
+  /* Completely remove app DOM from print flow so background height cannot create extra pages */
+  #root {
+    display: none !important;
   }
 
-  #printable-comanda-root,
-  #printable-comanda-root * {
-    visibility: visible !important;
-  }
-
-  #printable-comanda-root {
-    position: fixed !important;
-    inset: 0 auto auto 0 !important;
+  #comanda-print-sheet {
+    display: block !important;
+    position: static !important;
     width: 100% !important;
     max-width: 80mm !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
-    box-shadow: none !important;
-    border: none !important;
+    font-family: var(--font-mono) !important;
+    font-size: 12px !important;
+    line-height: 1.35 !important;
   }
 
-  #printable-comanda-root[data-paper-width="58mm"] {
+  #comanda-print-sheet[data-paper-width="58mm"] {
     max-width: 58mm !important;
+    font-size: 11px !important;
   }
 }
