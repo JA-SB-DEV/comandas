@@ -7,9 +7,11 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OrderPosView } from './components/OrderPosView';
 import { PrintComandaModal, PrintTarget } from './components/PrintComandaModal';
+import { PrinterSettingsModal } from './components/PrinterSettingsModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { TopNav } from './components/TopNav';
 import { useDailyOrders } from './hooks/useDailyOrders';
+import { useDirectPrinter } from './hooks/useDirectPrinter';
 import { useMenu } from './hooks/useMenu';
 import { useOrderCart } from './hooks/useOrderCart';
 import { useRappiInvoices } from './hooks/useRappiInvoices';
@@ -67,12 +69,14 @@ function PosApplication() {
     uid
   );
   const cart = useOrderCart();
+  const directPrinter = useDirectPrinter();
 
   const [activeView, setActiveView] = useState<AppView>('pos');
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [seedingMenu, setSeedingMenu] = useState(false);
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [closingService, setClosingService] = useState(false);
+  const [printerModalOpen, setPrinterModalOpen] = useState(false);
   const [printTarget, setPrintTarget] = useState<PrintTarget | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -83,6 +87,67 @@ function PosApplication() {
       setToast((current) => (current?.id === id ? null : current));
     }, 3500);
   }, []);
+
+  const handlePrintOrder = useCallback(
+    async (order: DailyOrder) => {
+      if (directPrinter.connectedPrinter && directPrinter.settings.autoPrint) {
+        const printed = await directPrinter.printOrderDirect(order, storeName);
+        if (printed) {
+          showToast(`Comanda #${order.orderNumber} impresa en impresora térmica.`);
+          return;
+        }
+        showToast(
+          'No se pudo imprimir directo en la térmica. Abriendo respaldo del navegador.',
+          'error'
+        );
+      }
+      setPrintTarget({ kind: 'order', order });
+    },
+    [directPrinter, storeName, showToast]
+  );
+
+  const handlePrintSummary = useCallback(
+    async (summary: DailySummaryReport) => {
+      if (directPrinter.connectedPrinter && directPrinter.settings.autoPrint) {
+        const printed = await directPrinter.printSummaryDirect(summary);
+        if (printed) {
+          showToast('Consolidado de turno impreso en impresora térmica.');
+          return;
+        }
+        showToast(
+          'No se pudo imprimir directo en la térmica. Abriendo respaldo del navegador.',
+          'error'
+        );
+      }
+      setCloseModalOpen(false);
+      setPrintTarget({ kind: 'summary', summary });
+    },
+    [directPrinter, showToast]
+  );
+
+  const handleDirectPrintFromModal = useCallback(
+    async (target: PrintTarget) => {
+      const printed =
+        target.kind === 'order'
+          ? await directPrinter.printOrderDirect(target.order, storeName)
+          : await directPrinter.printSummaryDirect(target.summary);
+
+      if (printed) {
+        showToast(
+          target.kind === 'order'
+            ? `Comanda #${target.order.orderNumber} enviada a impresora térmica.`
+            : 'Consolidado enviado a impresora térmica.'
+        );
+        setPrintTarget(null);
+      } else {
+        showToast(
+          'Error al imprimir directo. Puedes usar "Navegador" como respaldo.',
+          'error'
+        );
+      }
+    },
+    [directPrinter, storeName, showToast]
+  );
 
   const summaryReport: DailySummaryReport = useMemo(
     () =>
@@ -115,9 +180,24 @@ function PosApplication() {
         notes: cart.notes,
       });
       cart.clearCart();
-      showToast(`Pedido #${createdOrder.orderNumber} enviado a cocina.`);
       if (shouldPrint) {
-        setPrintTarget({ kind: 'order', order: createdOrder });
+        if (directPrinter.connectedPrinter && directPrinter.settings.autoPrint) {
+          const printed = await directPrinter.printOrderDirect(createdOrder, storeName);
+          if (printed) {
+            showToast(`Pedido #${createdOrder.orderNumber} enviado e impreso en térmica.`);
+          } else {
+            showToast(
+              `Pedido #${createdOrder.orderNumber} guardado. Error en térmica, usando respaldo.`,
+              'error'
+            );
+            setPrintTarget({ kind: 'order', order: createdOrder });
+          }
+        } else {
+          showToast(`Pedido #${createdOrder.orderNumber} enviado a cocina.`);
+          setPrintTarget({ kind: 'order', order: createdOrder });
+        }
+      } else {
+        showToast(`Pedido #${createdOrder.orderNumber} enviado a cocina.`);
       }
     } catch {
       showToast('No se pudo guardar el pedido. Verifica tu conexión.', 'error');
@@ -261,7 +341,9 @@ function PosApplication() {
     <div className="min-h-screen bg-[#F8F9FA] text-[#111827]">
       <TopNav
         activeView={activeView}
+        printerConnected={Boolean(directPrinter.connectedPrinter)}
         onSelectView={setActiveView}
+        onOpenPrinterSettings={() => setPrinterModalOpen(true)}
         onOpenCloseService={() => setCloseModalOpen(true)}
       />
 
@@ -339,7 +421,7 @@ function PosApplication() {
             onAdvanceStatus={handleAdvanceStatus}
             onChangePaymentMethod={handleChangeOrderPaymentMethod}
             onDeleteOrder={handleDeleteOrder}
-            onPrintOrder={(order) => setPrintTarget({ kind: 'order', order })}
+            onPrintOrder={(order) => void handlePrintOrder(order)}
             onOpenCloseService={() => setCloseModalOpen(true)}
             onGoToPos={() => setActiveView('pos')}
           />
@@ -352,12 +434,14 @@ function PosApplication() {
             categories={categories}
             loading={menuLoading}
             seedingMenu={seedingMenu}
+            printerConnected={Boolean(directPrinter.connectedPrinter)}
             onCreateItem={handleCreateMenuItem}
             onUpdateItem={handleUpdateMenuItem}
             onToggleAvailability={handleToggleAvailability}
             onDeleteItem={handleDeleteMenuItem}
             onSeedSampleMenu={handleSeedSampleMenu}
             onSaveStoreName={handleSaveStoreName}
+            onOpenPrinterSettings={() => setPrinterModalOpen(true)}
           />
         )}
       </main>
@@ -375,10 +459,7 @@ function PosApplication() {
         onClose={() => setCloseModalOpen(false)}
         onAddRappiInvoice={handleAddRappiInvoice}
         onDeleteRappiInvoice={handleDeleteRappiInvoice}
-        onPrintSummary={(summary) => {
-          setCloseModalOpen(false);
-          setPrintTarget({ kind: 'summary', summary });
-        }}
+        onPrintSummary={(summary) => void handlePrintSummary(summary)}
         onDownloadCSV={(summary) => {
           downloadShiftSummaryCSV(summary);
           showToast('Consolidado descargado en formato CSV.');
@@ -389,7 +470,20 @@ function PosApplication() {
       <PrintComandaModal
         target={printTarget}
         storeName={storeName}
+        defaultPaperWidth={directPrinter.settings.paperWidth}
+        directPrinterConnected={Boolean(directPrinter.connectedPrinter)}
+        directPrinting={directPrinter.printing}
+        onDirectPrint={handleDirectPrintFromModal}
+        onOpenPrinterSettings={() => setPrinterModalOpen(true)}
         onClose={() => setPrintTarget(null)}
+      />
+
+      <PrinterSettingsModal
+        open={printerModalOpen}
+        storeName={storeName}
+        printer={directPrinter}
+        onClose={() => setPrinterModalOpen(false)}
+        onToast={showToast}
       />
 
       <OfflineIndicator />

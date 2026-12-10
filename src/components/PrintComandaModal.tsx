@@ -1,5 +1,5 @@
-import { Printer, X } from 'lucide-react';
-import { useState } from 'react';
+import { PlugZap, Printer, Settings2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { DailyOrder, DailySummaryReport, PaperWidth } from '../types/pos';
 import {
   formatCOP,
@@ -15,15 +15,33 @@ export type PrintTarget =
 interface PrintComandaModalProps {
   target: PrintTarget | null;
   storeName: string;
+  defaultPaperWidth: PaperWidth;
+  directPrinterConnected: boolean;
+  directPrinting: boolean;
+  onDirectPrint: (target: PrintTarget) => Promise<void>;
+  onOpenPrinterSettings: () => void;
   onClose: () => void;
 }
 
-export function PrintComandaModal({ target, storeName, onClose }: PrintComandaModalProps) {
-  const [paperWidth, setPaperWidth] = useState<PaperWidth>('80mm');
+export function PrintComandaModal({
+  target,
+  storeName,
+  defaultPaperWidth,
+  directPrinterConnected,
+  directPrinting,
+  onDirectPrint,
+  onOpenPrinterSettings,
+  onClose,
+}: PrintComandaModalProps) {
+  const [paperWidth, setPaperWidth] = useState<PaperWidth>(defaultPaperWidth);
+
+  useEffect(() => {
+    setPaperWidth(defaultPaperWidth);
+  }, [defaultPaperWidth]);
 
   if (!target) return null;
 
-  const handlePrint = () => {
+  const handleBrowserPrint = () => {
     window.print();
   };
 
@@ -335,22 +353,58 @@ export function PrintComandaModal({ target, storeName, onClose }: PrintComandaMo
         </div>
 
         {/* Modal Footer */}
-        <div className="px-5 py-4 border-t border-neutral-200 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[44px] px-4 py-2 rounded-xl border border-neutral-200 bg-white text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
-          >
-            Cerrar
-          </button>
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="min-h-[44px] px-5 py-2 rounded-xl bg-[#EA580C] text-white text-sm font-semibold hover:bg-[#C2410C] transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Imprimir ahora</span>
-          </button>
+        <div className="px-5 py-4 border-t border-neutral-200 flex flex-col gap-2.5">
+          {!directPrinterConnected && (
+            <button
+              type="button"
+              onClick={onOpenPrinterSettings}
+              className="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-xs font-medium text-neutral-700 hover:bg-neutral-100 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+            >
+              <Settings2 className="w-3.5 h-3.5 text-neutral-500" />
+              <span>Conectar impresora térmica directa (sin ventana del navegador)</span>
+            </button>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-neutral-200 bg-white text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+            >
+              Cerrar
+            </button>
+
+            {directPrinterConnected ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleBrowserPrint}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-neutral-300 bg-white text-neutral-800 text-xs sm:text-sm font-semibold hover:bg-neutral-50 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Navegador</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={directPrinting}
+                  onClick={() => void onDirectPrint(target)}
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#EA580C] text-white text-sm font-semibold hover:bg-[#C2410C] disabled:opacity-50 transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap"
+                >
+                  <PlugZap className="w-4 h-4" />
+                  <span>{directPrinting ? 'Imprimiendo...' : 'Imprimir directo'}</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handleBrowserPrint}
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#EA580C] text-white text-sm font-semibold hover:bg-[#C2410C] transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Imprimir ahora</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

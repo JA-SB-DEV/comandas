@@ -1,12 +1,21 @@
+import { Printer } from 'lucide-react';
 import { AppView } from '../types/pos';
 
 interface TopNavProps {
   activeView: AppView;
+  printerConnected: boolean;
   onSelectView: (view: AppView) => void;
+  onOpenPrinterSettings: () => void;
   onOpenCloseService: () => void;
 }
 
-export function TopNav({ activeView, onSelectView, onOpenCloseService }: TopNavProps) {
+export function TopNav({
+  activeView,
+  printerConnected,
+  onSelectView,
+  onOpenPrinterSettings,
+  onOpenCloseService,
+}: TopNavProps) {
   const navItems: { id: AppView; label: string }[] = [
     { id: 'pos', label: 'Tomar pedido' },
     { id: 'orders', label: 'Pedidos del día' },
@@ -15,7 +24,7 @@ export function TopNav({ activeView, onSelectView, onOpenCloseService }: TopNavP
 
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-neutral-200">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-8">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: Single text element wordmark */}
         <button
           type="button"
@@ -46,8 +55,33 @@ export function TopNav({ activeView, onSelectView, onOpenCloseService }: TopNavP
           })}
         </nav>
 
-        {/* Zone 3: Single primary action */}
-        <div className="flex items-center shrink-0">
+        {/* Zone 3: Printer setup & primary action */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenPrinterSettings}
+            title={
+              printerConnected
+                ? 'Impresora térmica conectada (ESC/POS)'
+                : 'Configurar impresora térmica directa'
+            }
+            className={`min-h-[40px] px-3 py-2 rounded-lg border text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-2 ${
+              printerConnected
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100/80'
+                : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+            }`}
+          >
+            <span className="relative inline-flex items-center">
+              <Printer className="w-4 h-4" />
+              {printerConnected && (
+                <span className="w-2 h-2 rounded-full bg-emerald-500 absolute -top-0.5 -right-0.5 ring-2 ring-emerald-50" />
+              )}
+            </span>
+            <span className="hidden sm:inline">
+              {printerConnected ? 'Impresora lista' : 'Impresora'}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenCloseService}

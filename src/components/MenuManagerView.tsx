@@ -1,4 +1,4 @@
-import { Pencil, Plus, Search, Sparkles, Store, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Printer, Search, Sparkles, Store, Trash2 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { MenuItem, MenuItemDraft, SCHEMA_LIMITS } from '../types/pos';
 import { formatCOP } from '../utils/formatters';
@@ -11,12 +11,14 @@ interface MenuManagerViewProps {
   categories: string[];
   loading: boolean;
   seedingMenu: boolean;
+  printerConnected: boolean;
   onCreateItem: (draft: MenuItemDraft) => Promise<void>;
   onUpdateItem: (itemId: string, draft: MenuItemDraft) => Promise<void>;
   onToggleAvailability: (item: MenuItem) => Promise<void>;
   onDeleteItem: (itemId: string) => Promise<void>;
   onSeedSampleMenu: () => Promise<void>;
   onSaveStoreName: (name: string) => Promise<void>;
+  onOpenPrinterSettings: () => void;
 }
 
 export function MenuManagerView({
@@ -25,12 +27,14 @@ export function MenuManagerView({
   categories,
   loading,
   seedingMenu,
+  printerConnected,
   onCreateItem,
   onUpdateItem,
   onToggleAvailability,
   onDeleteItem,
   onSeedSampleMenu,
   onSaveStoreName,
+  onOpenPrinterSettings,
 }: MenuManagerViewProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
@@ -165,10 +169,19 @@ export function MenuManagerView({
           </button>
         </form>
 
-        <div className="pt-3 lg:pt-0 border-t lg:border-t-0 border-neutral-100 flex flex-wrap items-center justify-between lg:justify-end gap-3">
-          <span className="text-xs text-neutral-500">
-            Acceso directo activo · Sincronizado en todos los dispositivos
-          </span>
+        <div className="pt-3 lg:pt-0 border-t lg:border-t-0 border-neutral-100 flex flex-wrap items-center justify-between lg:justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenPrinterSettings}
+            className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap ${
+              printerConnected
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100/80'
+                : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'
+            }`}
+          >
+            <Printer className="w-4 h-4" />
+            <span>{printerConnected ? 'Impresora térmica conectada' : 'Impresora USB / Serial'}</span>
+          </button>
           <PWAInstallButton variant="button" />
         </div>
       </section>
