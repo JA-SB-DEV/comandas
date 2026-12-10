@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { MenuItem, MenuItemDraft, SCHEMA_LIMITS } from '../types/pos';
 import { formatCOP } from '../utils/formatters';
 import { MenuItemModal } from './MenuItemModal';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface MenuManagerViewProps {
   storeName: string;
@@ -164,8 +165,11 @@ export function MenuManagerView({
           </button>
         </form>
 
-        <div className="pt-3 lg:pt-0 border-t lg:border-t-0 border-neutral-100 text-xs text-neutral-500">
-          Acceso directo activo · Sincronizado en todos los dispositivos del local
+        <div className="pt-3 lg:pt-0 border-t lg:border-t-0 border-neutral-100 flex flex-wrap items-center justify-between lg:justify-end gap-3">
+          <span className="text-xs text-neutral-500">
+            Acceso directo activo · Sincronizado en todos los dispositivos
+          </span>
+          <PWAInstallButton variant="button" />
         </div>
       </section>
 

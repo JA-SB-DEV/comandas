@@ -4,8 +4,10 @@ import { DailyOrdersView } from './components/DailyOrdersView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MenuManagerView } from './components/MenuManagerView';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { OrderPosView } from './components/OrderPosView';
 import { PrintComandaModal, PrintTarget } from './components/PrintComandaModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { TopNav } from './components/TopNav';
 import { useDailyOrders } from './hooks/useDailyOrders';
 import { useMenu } from './hooks/useMenu';
@@ -235,6 +237,8 @@ function PosApplication() {
         onOpenCloseService={() => setCloseModalOpen(true)}
       />
 
+      <PWAInstallButton variant="banner" />
+
       {syncError && (
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 pt-4">
           <div
@@ -339,6 +343,8 @@ function PosApplication() {
         storeName={storeName}
         onClose={() => setPrintTarget(null)}
       />
+
+      <OfflineIndicator />
 
       {toast && (
         <div
