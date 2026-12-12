@@ -17,6 +17,7 @@ import { useOrderCart } from './hooks/useOrderCart';
 import { useRappiInvoices } from './hooks/useRappiInvoices';
 import { useServiceCounter } from './hooks/useServiceCounter';
 import {
+  bulkUpdateCategoryPrices,
   createMenuItem,
   deleteMenuItem,
   seedSampleColombianMenu,
@@ -28,20 +29,19 @@ import {
   closeDailyService,
   createDailyOrderAtomic,
   deleteDailyOrder,
-  updateOrderPaymentMethod,
   updateStoreName,
 } from './services/ordersService';
 import { addRappiInvoice, deleteRappiInvoice } from './services/rappiService';
 import {
   AppView,
-  BasePaymentMethod,
+  CategoryPriceUpdate,
   DailyOrder,
   DailySummaryReport,
   LOCAL_STORE_ID,
   MenuItem,
   MenuItemDraft,
 } from './types/pos';
-import { getTodayServiceDate, PAYMENT_METHOD_LABEL } from './utils/formatters';
+import { getTodayServiceDate } from './utils/formatters';
 import { buildDailySummaryReport, downloadShiftSummaryCSV } from './utils/shiftSummary';
 
 interface ToastState {
@@ -172,12 +172,9 @@ function PosApplication() {
         storeName,
         customerOrTable: cart.customerOrTable,
         orderType: cart.orderType,
-        paymentMethod: cart.paymentMethod,
-        paymentSplit: cart.paymentSplit,
         deliveryAddress: cart.deliveryAddress,
         deliveryPhone: cart.deliveryPhone,
         deliveryFee: cart.deliveryFee,
-        cashReceived: cart.cashReceived > 0 ? cart.cashReceived : undefined,
         items: cart.items,
         notes: cart.notes,
       });
@@ -243,6 +240,21 @@ function PosApplication() {
     }
   };
 
+  const handleBulkUpdateCategoryPrices = async (
+    category: string,
+    updates: CategoryPriceUpdate[]
+  ) => {
+    try {
+      const count = await bulkUpdateCategoryPrices(updates);
+      showToast(
+        `Precios actualizados en "${category}" (${count} ${count === 1 ? 'producto' : 'productos'}).`
+      );
+    } catch {
+      showToast('Error al actualizar los precios de la categoría.', 'error');
+      throw new Error('bulkUpdateCategoryPrices failed');
+    }
+  };
+
   const handleToggleAvailability = async (item: MenuItem) => {
     try {
       await toggleMenuItemAvailability(item.id, !item.available);
@@ -270,15 +282,6 @@ function PosApplication() {
       await advanceOrderStatus(order.id, order.status);
     } catch {
       showToast('No se pudo actualizar el estado del pedido.', 'error');
-    }
-  };
-
-  const handleChangeOrderPaymentMethod = async (orderId: string, method: BasePaymentMethod) => {
-    try {
-      await updateOrderPaymentMethod(orderId, method);
-      showToast(`Pago actualizado a ${PAYMENT_METHOD_LABEL[method]}.`);
-    } catch {
-      showToast('No se pudo cambiar el medio de pago.', 'error');
     }
   };
 
@@ -388,18 +391,6 @@ function PosApplication() {
             onChangeDeliveryPhone={cart.setDeliveryPhone}
             deliveryFee={cart.deliveryFee}
             onChangeDeliveryFee={cart.setDeliveryFee}
-            paymentMethod={cart.paymentMethod}
-            onChangePaymentMethod={cart.setPaymentMethod}
-            splitPrimaryMethod={cart.splitPrimaryMethod}
-            onChangeSplitPrimaryMethod={cart.setSplitPrimaryMethod}
-            splitSecondaryMethod={cart.splitSecondaryMethod}
-            onChangeSplitSecondaryMethod={cart.setSplitSecondaryMethod}
-            splitPrimaryAmount={cart.splitPrimaryAmount}
-            onChangeSplitPrimaryAmount={cart.setSplitPrimaryAmount}
-            paymentSplit={cart.paymentSplit}
-            cashDue={cart.cashDue}
-            cashReceived={cart.cashReceived}
-            onChangeCashReceived={cart.setCashReceived}
             notes={cart.notes}
             onChangeNotes={cart.setNotes}
             submittingOrder={submittingOrder}
@@ -422,7 +413,6 @@ function PosApplication() {
             nextOrderNumber={nextOrderNumber}
             loading={ordersLoading}
             onAdvanceStatus={handleAdvanceStatus}
-            onChangePaymentMethod={handleChangeOrderPaymentMethod}
             onDeleteOrder={handleDeleteOrder}
             onPrintOrder={(order) => void handlePrintOrder(order)}
             onOpenCloseService={() => setCloseModalOpen(true)}
@@ -440,6 +430,7 @@ function PosApplication() {
             printerConnected={Boolean(directPrinter.connectedPrinter)}
             onCreateItem={handleCreateMenuItem}
             onUpdateItem={handleUpdateMenuItem}
+            onBulkUpdateCategoryPrices={handleBulkUpdateCategoryPrices}
             onToggleAvailability={handleToggleAvailability}
             onDeleteItem={handleDeleteMenuItem}
             onSeedSampleMenu={handleSeedSampleMenu}

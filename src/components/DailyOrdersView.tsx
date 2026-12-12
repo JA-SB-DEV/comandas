@@ -9,15 +9,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { BasePaymentMethod, DailyOrder, OrderStatus } from '../types/pos';
+import { DailyOrder, OrderStatus } from '../types/pos';
 import {
-  BASE_PAYMENT_METHODS,
   formatCOP,
   formatOrderTime,
   NEXT_STATUS_ACTION_LABEL,
   ORDER_STATUS_LABEL,
   ORDER_TYPE_LABEL,
-  PAYMENT_METHOD_LABEL,
 } from '../utils/formatters';
 
 interface DailyOrdersViewProps {
@@ -34,7 +32,6 @@ interface DailyOrdersViewProps {
   nextOrderNumber: number;
   loading: boolean;
   onAdvanceStatus: (order: DailyOrder) => Promise<void>;
-  onChangePaymentMethod: (orderId: string, method: BasePaymentMethod) => Promise<void>;
   onDeleteOrder: (orderId: string) => Promise<void>;
   onPrintOrder: (order: DailyOrder) => void;
   onOpenCloseService: () => void;
@@ -82,7 +79,6 @@ export function DailyOrdersView({
   nextOrderNumber,
   loading,
   onAdvanceStatus,
-  onChangePaymentMethod,
   onDeleteOrder,
   onPrintOrder,
   onOpenCloseService,
@@ -308,8 +304,6 @@ export function DailyOrdersView({
                       <p className="text-xs text-neutral-500 mt-1">
                         <span>{ORDER_TYPE_LABEL[order.orderType]}</span>
                         <span aria-hidden="true"> · </span>
-                        <span>{PAYMENT_METHOD_LABEL[order.paymentMethod]}</span>
-                        <span aria-hidden="true"> · </span>
                         <span className="font-mono tabular-nums">
                           {formatOrderTime(order.createdAt)}
                         </span>
@@ -380,46 +374,12 @@ export function DailyOrdersView({
                     </div>
                   )}
 
-                  {order.paymentMethod === 'mixto' && order.paymentSplit && (
-                    <div className="text-xs text-neutral-600 font-mono tabular-nums">
-                      {PAYMENT_METHOD_LABEL[order.paymentSplit.primaryMethod]}{' '}
-                      {formatCOP(order.paymentSplit.primaryAmount)} +{' '}
-                      {PAYMENT_METHOD_LABEL[order.paymentSplit.secondaryMethod]}{' '}
-                      {formatCOP(order.paymentSplit.secondaryAmount)}
-                    </div>
-                  )}
                 </div>
 
                 {/* Footer total + controls */}
                 <div className="pt-3 border-t border-neutral-100 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-medium text-neutral-500">Pago:</span>
-                      {order.status !== 'entregado' && order.paymentMethod !== 'mixto' ? (
-                        <select
-                          aria-label={`Medio de pago pedido #${order.orderNumber}`}
-                          value={order.paymentMethod}
-                          disabled={isBusy}
-                          onChange={(e) =>
-                            void onChangePaymentMethod(
-                              order.id,
-                              e.target.value as BasePaymentMethod
-                            )
-                          }
-                          className="min-h-[32px] px-2 py-1 rounded-lg border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-800 focus:outline-none focus:border-[#EA580C] cursor-pointer"
-                        >
-                          {BASE_PAYMENT_METHODS.map((method) => (
-                            <option key={method} value={method}>
-                              {PAYMENT_METHOD_LABEL[method]}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="text-xs font-semibold text-neutral-700">
-                          {PAYMENT_METHOD_LABEL[order.paymentMethod]}
-                        </span>
-                      )}
-                    </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-medium text-neutral-500">Total COP</span>
                     <span className="font-mono tabular-nums text-lg font-bold text-neutral-900">
                       {formatCOP(order.total)}
                     </span>

@@ -6,7 +6,6 @@ import {
   formatCOP,
   formatOrderDateTime,
   ORDER_TYPE_LABEL,
-  PAYMENT_METHOD_LABEL,
 } from '../utils/formatters';
 
 export type PrintTarget =
@@ -48,28 +47,6 @@ function TicketContent({ target, storeName }: { target: PrintTarget; storeName: 
             <span>Tipo:</span>
             <span className="font-bold uppercase">{ORDER_TYPE_LABEL[order.orderType]}</span>
           </div>
-          <div className="flex justify-between gap-2">
-            <span>Pago:</span>
-            <span className="font-bold uppercase">
-              {PAYMENT_METHOD_LABEL[order.paymentMethod]}
-            </span>
-          </div>
-          {order.paymentMethod === 'mixto' && order.paymentSplit && (
-            <div className="text-[11px] space-y-0.5 pt-0.5">
-              <div className="flex justify-between gap-2">
-                <span>- {PAYMENT_METHOD_LABEL[order.paymentSplit.primaryMethod]}:</span>
-                <span className="tabular-nums">
-                  {formatCOP(order.paymentSplit.primaryAmount)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span>- {PAYMENT_METHOD_LABEL[order.paymentSplit.secondaryMethod]}:</span>
-                <span className="tabular-nums">
-                  {formatCOP(order.paymentSplit.secondaryAmount)}
-                </span>
-              </div>
-            </div>
-          )}
           <div className="flex justify-between gap-2">
             <span>Mesa/Cliente:</span>
             <span className="font-bold text-right">{order.customerOrTable}</span>
@@ -123,36 +100,9 @@ function TicketContent({ target, storeName }: { target: PrintTarget; storeName: 
           </div>
         )}
 
-        <div className="space-y-1">
-          <div className="flex justify-between items-baseline text-sm font-extrabold">
-            <span>TOTAL COP</span>
-            <span className="tabular-nums">{formatCOP(order.total)}</span>
-          </div>
-          {order.cashReceived && order.cashReceived > 0 && (
-            <>
-              <div className="flex justify-between text-[11px]">
-                <span>Efectivo recibido:</span>
-                <span className="tabular-nums">{formatCOP(order.cashReceived)}</span>
-              </div>
-              {(() => {
-                const cashPortion =
-                  order.paymentMethod === 'mixto' && order.paymentSplit
-                    ? order.paymentSplit.primaryMethod === 'efectivo'
-                      ? order.paymentSplit.primaryAmount
-                      : order.paymentSplit.secondaryMethod === 'efectivo'
-                        ? order.paymentSplit.secondaryAmount
-                        : 0
-                    : order.total;
-                const change = order.cashReceived - cashPortion;
-                return change >= 0 ? (
-                  <div className="flex justify-between text-[11px] font-bold">
-                    <span>Devuelta:</span>
-                    <span className="tabular-nums">{formatCOP(change)}</span>
-                  </div>
-                ) : null;
-              })()}
-            </>
-          )}
+        <div className="flex justify-between items-baseline text-sm font-extrabold">
+          <span>TOTAL COP</span>
+          <span className="tabular-nums">{formatCOP(order.total)}</span>
         </div>
 
         <p className="text-center text-[10px] pt-2 border-t border-dashed border-black">
@@ -190,18 +140,6 @@ function TicketContent({ target, storeName }: { target: PrintTarget; storeName: 
           <span>Último consecutivo:</span>
           <span className="tabular-nums font-bold">#{summary.lastOrderNumber}</span>
         </div>
-      </div>
-
-      <div className="space-y-1 border-b border-dashed border-black pb-2.5">
-        <p className="font-bold border-b border-black/30 pb-1">RECAUDO POR PAGO</p>
-        {summary.paymentBreakdown.map((entry) => (
-          <div key={entry.method} className="flex justify-between gap-2">
-            <span>
-              {entry.label} ({entry.orderCount})
-            </span>
-            <span className="tabular-nums font-bold">{formatCOP(entry.total)}</span>
-          </div>
-        ))}
       </div>
 
       <div className="space-y-1.5 border-b border-dashed border-black pb-2.5">

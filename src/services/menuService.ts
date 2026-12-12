@@ -7,7 +7,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { MenuItemDraft, SCHEMA_LIMITS } from '../types/pos';
+import { CategoryPriceUpdate, MenuItemDraft, SCHEMA_LIMITS } from '../types/pos';
 import { sanitizeText } from '../utils/formatters';
 import { db } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
@@ -145,6 +145,38 @@ export async function deleteMenuItem(itemId: string): Promise<void> {
     await deleteDoc(docRef);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${MENU_COLLECTION}/${itemId}`);
+  }
+}
+
+export async function bulkUpdateCategoryPrices(
+  updates: CategoryPriceUpdate[]
+): Promise<number> {
+  if (updates.length === 0) return 0;
+
+  const CHUNK_SIZE = 450;
+  let updatedCount = 0;
+
+  try {
+    for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+      const chunk = updates.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const entry of chunk) {
+        const safePrice = Math.min(
+          SCHEMA_LIMITS.PRICE_MAX,
+          Math.max(0, Math.round(Number(entry.newPrice) || 0))
+        );
+        const docRef = doc(db, MENU_COLLECTION, entry.itemId);
+        batch.update(docRef, {
+          price: safePrice,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      updatedCount += chunk.length;
+    }
+    return updatedCount;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, MENU_COLLECTION);
   }
 }
 

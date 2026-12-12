@@ -1,18 +1,10 @@
 import {
-  BasePaymentMethod,
-  ConsolidationPaymentKey,
   DailyOrder,
   DailySummaryReport,
-  PaymentMethodSummary,
   ProductSalesRow,
   RappiInvoice,
 } from '../types/pos';
-import {
-  BASE_PAYMENT_METHODS,
-  CONSOLIDATION_PAYMENT_KEYS,
-  CONSOLIDATION_PAYMENT_LABEL,
-  formatOrderDateTime,
-} from './formatters';
+import { formatOrderDateTime } from './formatters';
 
 export function buildDailySummaryReport(
   orders: DailyOrder[],
@@ -22,17 +14,6 @@ export function buildDailySummaryReport(
   lastOrderNumber: number
 ): DailySummaryReport {
   const productMap = new Map<string, ProductSalesRow>();
-  const paymentMap = new Map<ConsolidationPaymentKey, PaymentMethodSummary>(
-    CONSOLIDATION_PAYMENT_KEYS.map((method) => [
-      method,
-      {
-        method,
-        label: CONSOLIDATION_PAYMENT_LABEL[method],
-        orderCount: 0,
-        total: 0,
-      },
-    ])
-  );
 
   let deliveredOrders = 0;
   let totalUnitsSold = 0;
@@ -49,31 +30,6 @@ export function buildDailySummaryReport(
     if (order.orderType === 'domicilio') {
       deliveryOrdersCount += 1;
       totalDeliveryFees += Math.max(0, Math.round(order.deliveryFee ?? 0));
-    }
-
-    if (order.paymentMethod === 'mixto' && order.paymentSplit) {
-      const { primaryMethod, primaryAmount, secondaryMethod, secondaryAmount } = order.paymentSplit;
-      const primaryEntry = paymentMap.get(primaryMethod);
-      const secondaryEntry = paymentMap.get(secondaryMethod);
-      if (primaryEntry && primaryAmount > 0) {
-        primaryEntry.orderCount += 1;
-        primaryEntry.total += primaryAmount;
-      }
-      if (secondaryEntry && secondaryAmount > 0) {
-        secondaryEntry.orderCount += 1;
-        secondaryEntry.total += secondaryAmount;
-      }
-    } else {
-      const safeMethod: BasePaymentMethod = BASE_PAYMENT_METHODS.includes(
-        order.paymentMethod as BasePaymentMethod
-      )
-        ? (order.paymentMethod as BasePaymentMethod)
-        : 'efectivo';
-      const paymentEntry = paymentMap.get(safeMethod);
-      if (paymentEntry) {
-        paymentEntry.orderCount += 1;
-        paymentEntry.total += order.total;
-      }
     }
 
     for (const item of order.items) {
@@ -98,15 +54,10 @@ export function buildDailySummaryReport(
   }
 
   let totalRappiRevenue = 0;
-  const rappiPaymentEntry = paymentMap.get('rappi');
   for (const invoice of rappiInvoices) {
     const safeAmount = Math.max(0, Math.round(invoice.amount));
     totalRappiRevenue += safeAmount;
     totalRevenue += safeAmount;
-    if (rappiPaymentEntry) {
-      rappiPaymentEntry.orderCount += 1;
-      rappiPaymentEntry.total += safeAmount;
-    }
   }
 
   const productSales = Array.from(productMap.values()).sort((a, b) => {
@@ -114,8 +65,6 @@ export function buildDailySummaryReport(
     if (b.revenue !== a.revenue) return b.revenue - a.revenue;
     return a.name.localeCompare(b.name, 'es');
   });
-
-  const paymentBreakdown = CONSOLIDATION_PAYMENT_KEYS.map((key) => paymentMap.get(key)!);
 
   return {
     storeName,
@@ -133,7 +82,6 @@ export function buildDailySummaryReport(
     totalRevenue,
     lastOrderNumber,
     productSales,
-    paymentBreakdown,
   };
 }
 
@@ -151,18 +99,14 @@ export function downloadShiftSummaryCSV(summary: DailySummaryReport): void {
     ['Local', summary.storeName],
     ['Jornada', summary.serviceDate],
     ['Generado', formatOrderDateTime(summary.closedAt)],
-    ['Pedidos local y domicilios', summary.totalOrders],
-    ['Facturas Rappi', summary.rappiInvoicesCount],
-    ['Total unidades vendidas (menu)', summary.totalUnitsSold],
+    ['Comandas local y domicilios', summary.totalOrders],
+    ['Pedidos Rappi', summary.rappiInvoicesCount],
+    ['Total unidades (menu)', summary.totalUnitsSold],
     ['Total domicilios (envios)', summary.totalDeliveryFees],
     ['Gran total COP', summary.totalRevenue],
     [],
-    ['DESGLOSE POR MEDIO DE PAGO'],
-    ['Medio de pago', 'Movimientos', 'Total COP'],
-    ...summary.paymentBreakdown.map((p) => [p.label, p.orderCount, p.total]),
-    [],
-    ['VENTAS POR PRODUCTO'],
-    ['Producto', 'Cantidad vendida', 'Total COP'],
+    ['DETALLE POR PRODUCTO'],
+    ['Producto', 'Cantidad', 'Total COP'],
     ...summary.productSales.map((item) => [item.name, item.quantitySold, item.revenue]),
   ];
 
@@ -171,7 +115,7 @@ export function downloadShiftSummaryCSV(summary: DailySummaryReport): void {
   }
 
   if (summary.rappiInvoices.length > 0) {
-    rows.push([], ['FACTURAS RAPPI'], ['Producto / Factura', 'Cantidad', 'Valor COP']);
+    rows.push([], ['PEDIDOS RAPPI'], ['Producto / Descripcion', 'Cantidad', 'Valor COP']);
     for (const inv of summary.rappiInvoices) {
       rows.push([inv.product, 1, inv.amount]);
     }

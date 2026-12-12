@@ -1,10 +1,4 @@
-import {
-  BasePaymentMethod,
-  ConsolidationPaymentKey,
-  OrderStatus,
-  OrderType,
-  PaymentMethod,
-} from '../types/pos';
+import { OrderStatus, OrderType } from '../types/pos';
 
 const copFormatter = new Intl.NumberFormat('es-CO', {
   maximumFractionDigits: 0,
@@ -82,39 +76,3 @@ export const NEXT_STATUS_ACTION_LABEL: Record<OrderStatus, string | null> = {
   listo: 'Marcar entregado',
   entregado: null,
 };
-
-export const BASE_PAYMENT_METHODS: BasePaymentMethod[] = [
-  'efectivo',
-  'transferencia',
-  'tarjeta',
-];
-
-export const PAYMENT_METHODS: PaymentMethod[] = [
-  'efectivo',
-  'transferencia',
-  'tarjeta',
-  'mixto',
-];
-
-export const CONSOLIDATION_PAYMENT_KEYS: ConsolidationPaymentKey[] = [
-  'efectivo',
-  'transferencia',
-  'tarjeta',
-  'rappi',
-];
-
-export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
-  efectivo: 'Efectivo',
-  transferencia: 'Transferencia',
-  tarjeta: 'Tarjeta',
-  mixto: 'Mixto',
-};
-
-export const CONSOLIDATION_PAYMENT_LABEL: Record<ConsolidationPaymentKey, string> = {
-  efectivo: 'Efectivo',
-  transferencia: 'Transferencia',
-  tarjeta: 'Tarjeta',
-  rappi: 'Rappi',
-};
-
-export const COLOMBIAN_QUICK_BILLS = [20000, 50000, 100000] as const;

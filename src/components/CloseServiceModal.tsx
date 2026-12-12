@@ -100,29 +100,6 @@ export function CloseServiceModal({
             </div>
           </div>
 
-          {/* Payment Method Breakdown (Efectivo, Transferencia, Tarjeta, Rappi) */}
-          <section className="space-y-2.5">
-            <h3 className="text-sm font-bold text-neutral-900">
-              Recaudo por medio de pago
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {summary.paymentBreakdown.map((entry) => (
-                <div
-                  key={entry.method}
-                  className="border border-neutral-200 rounded-xl p-3.5 bg-white"
-                >
-                  <p className="text-xs font-semibold text-neutral-800">{entry.label}</p>
-                  <p className="font-mono tabular-nums text-base font-bold text-neutral-900 mt-1">
-                    {formatCOP(entry.total)}
-                  </p>
-                  <p className="text-[11px] text-neutral-500 font-mono tabular-nums mt-0.5">
-                    {entry.orderCount} {entry.orderCount === 1 ? 'mov.' : 'movs.'}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
-
           {/* Product Sales Breakdown */}
           <section className="space-y-2.5">
             <h3 className="text-sm font-bold text-neutral-900">

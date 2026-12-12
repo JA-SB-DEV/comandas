@@ -2,16 +2,7 @@ import { collection, limit, onSnapshot, query, Timestamp, where } from 'firebase
 import { useEffect, useMemo, useState } from 'react';
 import { db } from '../services/firebase';
 import { handleFirestoreError, OperationType } from '../services/firestoreErrors';
-import {
-  BasePaymentMethod,
-  DailyOrder,
-  OrderLineItem,
-  OrderStatus,
-  OrderType,
-  PaymentMethod,
-  PaymentSplit,
-} from '../types/pos';
-import { BASE_PAYMENT_METHODS, PAYMENT_METHODS } from '../utils/formatters';
+import { DailyOrder, OrderLineItem, OrderStatus, OrderType } from '../types/pos';
 
 function toDate(value: unknown): Date | null {
   if (value instanceof Timestamp) return value.toDate();
@@ -27,25 +18,6 @@ function parseLineItems(raw: unknown): OrderLineItem[] {
     quantity: Number(item?.quantity ?? 1),
     note: String(item?.note ?? ''),
   }));
-}
-
-function parsePaymentSplit(raw: unknown): PaymentSplit | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const obj = raw as Record<string, unknown>;
-  const primaryMethod = obj.primaryMethod as BasePaymentMethod;
-  const secondaryMethod = obj.secondaryMethod as BasePaymentMethod;
-  if (
-    !BASE_PAYMENT_METHODS.includes(primaryMethod) ||
-    !BASE_PAYMENT_METHODS.includes(secondaryMethod)
-  ) {
-    return undefined;
-  }
-  return {
-    primaryMethod,
-    primaryAmount: Number(obj.primaryAmount ?? 0),
-    secondaryMethod,
-    secondaryAmount: Number(obj.secondaryAmount ?? 0),
-  };
 }
 
 export function useDailyOrders(authReady: boolean, uid: string | null) {
@@ -89,16 +61,10 @@ export function useDailyOrders(authReady: boolean, uid: string | null) {
             orderNumber: Number(data.orderNumber ?? 0),
             customerOrTable: String(data.customerOrTable ?? ''),
             orderType,
-            paymentMethod: (PAYMENT_METHODS.includes(data.paymentMethod)
-              ? data.paymentMethod
-              : 'efectivo') as PaymentMethod,
-            paymentSplit: parsePaymentSplit(data.paymentSplit),
             deliveryAddress: data.deliveryAddress ? String(data.deliveryAddress) : undefined,
             deliveryPhone: data.deliveryPhone ? String(data.deliveryPhone) : undefined,
             deliveryFee:
               typeof data.deliveryFee === 'number' ? Number(data.deliveryFee) : undefined,
-            cashReceived:
-              typeof data.cashReceived === 'number' ? Number(data.cashReceived) : undefined,
             status: (['pendiente', 'preparando', 'listo', 'entregado'].includes(data.status)
               ? data.status
               : 'pendiente') as OrderStatus,

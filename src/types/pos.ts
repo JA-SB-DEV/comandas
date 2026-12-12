@@ -1,16 +1,12 @@
 export type OrderType = 'local' | 'llevar' | 'domicilio';
 
-export type BasePaymentMethod = 'efectivo' | 'transferencia' | 'tarjeta';
-
-export type PaymentMethod = BasePaymentMethod | 'mixto';
-
-export type ConsolidationPaymentKey = BasePaymentMethod | 'rappi';
-
 export type OrderStatus = 'pendiente' | 'preparando' | 'listo' | 'entregado';
 
 export type AppView = 'pos' | 'orders' | 'menu';
 
 export type PaperWidth = '80mm' | '58mm';
+
+export type CategoryPriceAdjustmentMode = 'fixed' | 'delta' | 'percent';
 
 // Synchronized verbatim with firebase-blueprint.json & firestore.rules
 export const SCHEMA_LIMITS = {
@@ -66,6 +62,11 @@ export interface MenuItemDraft {
   available: boolean;
 }
 
+export interface CategoryPriceUpdate {
+  itemId: string;
+  newPrice: number;
+}
+
 export interface OrderLineItem {
   menuItemId: string;
   name: string;
@@ -74,25 +75,15 @@ export interface OrderLineItem {
   note: string;
 }
 
-export interface PaymentSplit {
-  primaryMethod: BasePaymentMethod;
-  primaryAmount: number;
-  secondaryMethod: BasePaymentMethod;
-  secondaryAmount: number;
-}
-
 export interface DailyOrder {
   id: string;
   ownerId: string;
   orderNumber: number;
   customerOrTable: string;
   orderType: OrderType;
-  paymentMethod: PaymentMethod;
-  paymentSplit?: PaymentSplit;
   deliveryAddress?: string;
   deliveryPhone?: string;
   deliveryFee?: number;
-  cashReceived?: number;
   status: OrderStatus;
   items: OrderLineItem[];
   notes: string;
@@ -126,13 +117,6 @@ export interface ProductSalesRow {
   revenue: number;
 }
 
-export interface PaymentMethodSummary {
-  method: ConsolidationPaymentKey;
-  label: string;
-  orderCount: number;
-  total: number;
-}
-
 export interface DailySummaryReport {
   storeName: string;
   serviceDate: string;
@@ -149,5 +133,4 @@ export interface DailySummaryReport {
   totalRevenue: number;
   lastOrderNumber: number;
   productSales: ProductSalesRow[];
-  paymentBreakdown: PaymentMethodSummary[];
 }

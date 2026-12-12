@@ -1,7 +1,13 @@
-import { Pencil, Plus, Printer, Search, Sparkles, Store, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Printer, Search, Sparkles, Store, Tag, Trash2 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { MenuItem, MenuItemDraft, SCHEMA_LIMITS } from '../types/pos';
+import {
+  CategoryPriceUpdate,
+  MenuItem,
+  MenuItemDraft,
+  SCHEMA_LIMITS,
+} from '../types/pos';
 import { formatCOP } from '../utils/formatters';
+import { CategoryPriceModal } from './CategoryPriceModal';
 import { MenuItemModal } from './MenuItemModal';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -14,6 +20,10 @@ interface MenuManagerViewProps {
   printerConnected: boolean;
   onCreateItem: (draft: MenuItemDraft) => Promise<void>;
   onUpdateItem: (itemId: string, draft: MenuItemDraft) => Promise<void>;
+  onBulkUpdateCategoryPrices: (
+    category: string,
+    updates: CategoryPriceUpdate[]
+  ) => Promise<void>;
   onToggleAvailability: (item: MenuItem) => Promise<void>;
   onDeleteItem: (itemId: string) => Promise<void>;
   onSeedSampleMenu: () => Promise<void>;
@@ -30,6 +40,7 @@ export function MenuManagerView({
   printerConnected,
   onCreateItem,
   onUpdateItem,
+  onBulkUpdateCategoryPrices,
   onToggleAvailability,
   onDeleteItem,
   onSeedSampleMenu,
@@ -39,6 +50,8 @@ export function MenuManagerView({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [savingItem, setSavingItem] = useState(false);
+  const [categoryPriceModalOpen, setCategoryPriceModalOpen] = useState(false);
+  const [savingCategoryPrices, setSavingCategoryPrices] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todas');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -112,8 +125,8 @@ export function MenuManagerView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {menuItems.length === 0 && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {menuItems.length === 0 ? (
             <button
               type="button"
               onClick={onSeedSampleMenu}
@@ -122,6 +135,15 @@ export function MenuManagerView({
             >
               <Sparkles className="w-4 h-4" />
               <span>{seedingMenu ? 'Cargando...' : 'Cargar ejemplo'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setCategoryPriceModalOpen(true)}
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-sm font-semibold hover:bg-neutral-50 transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap"
+            >
+              <Tag className="w-4 h-4" />
+              <span>Precios por categoría</span>
             </button>
           )}
           <button
@@ -355,6 +377,24 @@ export function MenuManagerView({
           setEditingItem(null);
         }}
         onSave={handleSaveItem}
+      />
+
+      <CategoryPriceModal
+        open={categoryPriceModalOpen}
+        categories={categories}
+        menuItems={menuItems}
+        initialCategory={selectedCategory}
+        saving={savingCategoryPrices}
+        onClose={() => setCategoryPriceModalOpen(false)}
+        onApply={async (category, updates) => {
+          setSavingCategoryPrices(true);
+          try {
+            await onBulkUpdateCategoryPrices(category, updates);
+            setCategoryPriceModalOpen(false);
+          } finally {
+            setSavingCategoryPrices(false);
+          }
+        }}
       />
     </div>
   );

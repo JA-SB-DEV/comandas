@@ -4,7 +4,6 @@ import {
   formatCOP,
   formatOrderDateTime,
   ORDER_TYPE_LABEL,
-  PAYMENT_METHOD_LABEL,
 } from '../utils/formatters';
 
 const ESC = 0x1b;
@@ -219,19 +218,6 @@ class EscPosWriter {
   }
 }
 
-function getCashPortion(order: DailyOrder): number {
-  if (order.paymentMethod === 'efectivo') return order.total;
-  if (order.paymentMethod === 'mixto' && order.paymentSplit) {
-    if (order.paymentSplit.primaryMethod === 'efectivo') {
-      return order.paymentSplit.primaryAmount;
-    }
-    if (order.paymentSplit.secondaryMethod === 'efectivo') {
-      return order.paymentSplit.secondaryAmount;
-    }
-  }
-  return 0;
-}
-
 export function buildOrderComandaEscPos(
   order: DailyOrder,
   storeName: string,
@@ -261,22 +247,8 @@ export function buildOrderComandaEscPos(
     .columns('Fecha:', formatOrderDateTime(order.createdAt))
     .bold(true)
     .columns('Tipo:', ORDER_TYPE_LABEL[order.orderType].toUpperCase())
-    .columns('Pago:', PAYMENT_METHOD_LABEL[order.paymentMethod].toUpperCase())
+    .columns('Mesa/Cliente:', order.customerOrTable)
     .bold(false);
-
-  if (order.paymentMethod === 'mixto' && order.paymentSplit) {
-    writer
-      .columns(
-        `  - ${PAYMENT_METHOD_LABEL[order.paymentSplit.primaryMethod]}:`,
-        formatCOP(order.paymentSplit.primaryAmount)
-      )
-      .columns(
-        `  - ${PAYMENT_METHOD_LABEL[order.paymentSplit.secondaryMethod]}:`,
-        formatCOP(order.paymentSplit.secondaryAmount)
-      );
-  }
-
-  writer.bold(true).columns('Mesa/Cliente:', order.customerOrTable).bold(false);
 
   if (order.orderType === 'domicilio') {
     if (order.deliveryAddress) {
@@ -311,7 +283,7 @@ export function buildOrderComandaEscPos(
     writer.divider('-').bold(true).line('OBSERVACIONES:').bold(false).wrappedLines(order.notes);
   }
 
-  // Totals & change
+  // Total
   writer
     .divider('=')
     .bold(true)
@@ -319,15 +291,6 @@ export function buildOrderComandaEscPos(
     .columns('TOTAL COP', formatCOP(order.total))
     .size(1, 1)
     .bold(false);
-
-  const cashPortion = getCashPortion(order);
-  if (order.cashReceived && order.cashReceived > 0 && cashPortion > 0) {
-    writer.columns('Efectivo recibido:', formatCOP(order.cashReceived));
-    const change = order.cashReceived - cashPortion;
-    if (change >= 0) {
-      writer.bold(true).columns('Devuelta:', formatCOP(change)).bold(false);
-    }
-  }
 
   // Footer
   writer
@@ -337,9 +300,6 @@ export function buildOrderComandaEscPos(
     .align('left')
     .feed(settings.feedLines);
 
-  if (settings.openCashDrawer && cashPortion > 0) {
-    writer.cashDrawer();
-  }
   if (settings.autoCut) {
     writer.cut();
   }
@@ -370,17 +330,11 @@ export function buildSummaryEscPos(
     .columns('Pedidos local/dom.:', String(summary.totalOrders))
     .columns('Facturas Rappi:', String(summary.rappiInvoicesCount))
     .columns('Último consecutivo:', `#${summary.lastOrderNumber}`)
+    .divider('-')
+    .bold(true)
+    .columns('PRODUCTOS / VENTAS', 'TOTAL')
+    .bold(false)
     .divider('-');
-
-  writer.bold(true).line('RECAUDO POR MEDIO DE PAGO').bold(false);
-  for (const entry of summary.paymentBreakdown) {
-    writer
-      .bold(entry.total > 0)
-      .columns(`${entry.label} (${entry.orderCount})`, formatCOP(entry.total))
-      .bold(false);
-  }
-
-  writer.divider('-').bold(true).columns('PRODUCTOS / VENTAS', 'TOTAL').bold(false).divider('-');
 
   if (
     summary.productSales.length === 0 &&

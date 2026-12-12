@@ -201,7 +201,6 @@
         "orderNumber",
         "customerOrTable",
         "orderType",
-        "paymentMethod",
         "status",
         "items",
         "notes",

@@ -6,7 +6,6 @@ import {
   Printer,
   Unplug,
   Usb,
-  Wallet,
   X,
 } from 'lucide-react';
 import { PaperWidth } from '../types/pos';
@@ -58,15 +57,6 @@ export function PrinterSettingsModal({
       onToast('Ticket de prueba enviado a la impresora térmica.');
     } else {
       onToast('No se pudo imprimir el ticket de prueba.', 'error');
-    }
-  };
-
-  const handleKickDrawer = async () => {
-    const ok = await printer.kickCashDrawer();
-    if (ok) {
-      onToast('Pulso enviado al cajón monedero.');
-    } else {
-      onToast('No se pudo activar el cajón monedero.', 'error');
     }
   };
 
@@ -371,46 +361,19 @@ export function PrinterSettingsModal({
                 className="mt-0.5 h-4 w-4 accent-[#EA580C] rounded cursor-pointer shrink-0"
               />
             </label>
-
-            <label className="flex items-start justify-between gap-3 cursor-pointer">
-              <div>
-                <p className="text-xs font-semibold text-neutral-900">
-                  Abrir cajón monedero al cobrar en efectivo
-                </p>
-                <p className="text-[11px] text-neutral-500">
-                  Envía pulso RJ11 al imprimir pedidos en efectivo o mixto con efectivo.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.openCashDrawer}
-                onChange={(e) => printer.updateSettings({ openCashDrawer: e.target.checked })}
-                className="mt-0.5 h-4 w-4 accent-[#EA580C] rounded cursor-pointer shrink-0"
-              />
-            </label>
           </div>
 
-          {/* Test Actions */}
+          {/* Test Action */}
           {connectedPrinter && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            <div className="pt-1">
               <button
                 type="button"
                 disabled={printing}
                 onClick={handleTestPrint}
-                className="min-h-[42px] px-4 py-2 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs font-semibold hover:bg-neutral-50 disabled:opacity-50 transition-colors cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                className="w-full min-h-[42px] px-4 py-2 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs font-semibold hover:bg-neutral-50 disabled:opacity-50 transition-colors cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <Printer className="w-4 h-4 shrink-0" />
                 <span>{printing ? 'Imprimiendo...' : 'Imprimir ticket de prueba'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={printing}
-                onClick={handleKickDrawer}
-                className="min-h-[42px] px-4 py-2 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs font-semibold hover:bg-neutral-50 disabled:opacity-50 transition-colors cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap"
-              >
-                <Wallet className="w-4 h-4 shrink-0" />
-                <span>Probar cajón monedero</span>
               </button>
             </div>
           )}

@@ -1,13 +1,6 @@
 import { Plus, Search, ShoppingBag, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import {
-  BasePaymentMethod,
-  MenuItem,
-  OrderLineItem,
-  OrderType,
-  PaymentMethod,
-  PaymentSplit,
-} from '../types/pos';
+import { MenuItem, OrderLineItem, OrderType } from '../types/pos';
 import { formatCOP } from '../utils/formatters';
 import { OrderTicketPanel } from './OrderTicketPanel';
 
@@ -33,18 +26,6 @@ interface OrderPosViewProps {
   onChangeDeliveryPhone: (value: string) => void;
   deliveryFee: number;
   onChangeDeliveryFee: (value: number) => void;
-  paymentMethod: PaymentMethod;
-  onChangePaymentMethod: (value: PaymentMethod) => void;
-  splitPrimaryMethod: BasePaymentMethod;
-  onChangeSplitPrimaryMethod: (value: BasePaymentMethod) => void;
-  splitSecondaryMethod: BasePaymentMethod;
-  onChangeSplitSecondaryMethod: (value: BasePaymentMethod) => void;
-  splitPrimaryAmount: number;
-  onChangeSplitPrimaryAmount: (value: number) => void;
-  paymentSplit?: PaymentSplit;
-  cashDue: number;
-  cashReceived: number;
-  onChangeCashReceived: (value: number) => void;
   notes: string;
   onChangeNotes: (value: string) => void;
   submittingOrder: boolean;
@@ -81,18 +62,6 @@ export function OrderPosView({
   onChangeDeliveryPhone,
   deliveryFee,
   onChangeDeliveryFee,
-  paymentMethod,
-  onChangePaymentMethod,
-  splitPrimaryMethod,
-  onChangeSplitPrimaryMethod,
-  splitSecondaryMethod,
-  onChangeSplitSecondaryMethod,
-  splitPrimaryAmount,
-  onChangeSplitPrimaryAmount,
-  paymentSplit,
-  cashDue,
-  cashReceived,
-  onChangeCashReceived,
   notes,
   onChangeNotes,
   submittingOrder,
@@ -142,18 +111,6 @@ export function OrderPosView({
     onChangeDeliveryPhone,
     deliveryFee,
     onChangeDeliveryFee,
-    paymentMethod,
-    onChangePaymentMethod,
-    splitPrimaryMethod,
-    onChangeSplitPrimaryMethod,
-    splitSecondaryMethod,
-    onChangeSplitSecondaryMethod,
-    splitPrimaryAmount,
-    onChangeSplitPrimaryAmount,
-    paymentSplit,
-    cashDue,
-    cashReceived,
-    onChangeCashReceived,
     notes,
     onChangeNotes,
     itemsSubtotal,

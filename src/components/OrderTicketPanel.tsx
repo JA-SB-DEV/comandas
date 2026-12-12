@@ -1,12 +1,5 @@
 import { Minus, Plus, Printer, Send, Trash2, X } from 'lucide-react';
-import {
-  BasePaymentMethod,
-  OrderLineItem,
-  OrderType,
-  PaymentMethod,
-  PaymentSplit,
-  SCHEMA_LIMITS,
-} from '../types/pos';
+import { OrderLineItem, OrderType, SCHEMA_LIMITS } from '../types/pos';
 import { formatCOP } from '../utils/formatters';
 import { TicketPaymentControls } from './TicketPaymentControls';
 
@@ -23,18 +16,6 @@ interface OrderTicketPanelProps {
   onChangeDeliveryPhone: (value: string) => void;
   deliveryFee: number;
   onChangeDeliveryFee: (value: number) => void;
-  paymentMethod: PaymentMethod;
-  onChangePaymentMethod: (value: PaymentMethod) => void;
-  splitPrimaryMethod: BasePaymentMethod;
-  onChangeSplitPrimaryMethod: (value: BasePaymentMethod) => void;
-  splitSecondaryMethod: BasePaymentMethod;
-  onChangeSplitSecondaryMethod: (value: BasePaymentMethod) => void;
-  splitPrimaryAmount: number;
-  onChangeSplitPrimaryAmount: (value: number) => void;
-  paymentSplit?: PaymentSplit;
-  cashDue: number;
-  cashReceived: number;
-  onChangeCashReceived: (value: number) => void;
   notes: string;
   onChangeNotes: (value: string) => void;
   itemsSubtotal: number;
@@ -62,18 +43,6 @@ export function OrderTicketPanel({
   onChangeDeliveryPhone,
   deliveryFee,
   onChangeDeliveryFee,
-  paymentMethod,
-  onChangePaymentMethod,
-  splitPrimaryMethod,
-  onChangeSplitPrimaryMethod,
-  splitSecondaryMethod,
-  onChangeSplitSecondaryMethod,
-  splitPrimaryAmount,
-  onChangeSplitPrimaryAmount,
-  paymentSplit,
-  cashDue,
-  cashReceived,
-  onChangeCashReceived,
   notes,
   onChangeNotes,
   itemsSubtotal,
@@ -136,19 +105,6 @@ export function OrderTicketPanel({
           onChangeDeliveryPhone={onChangeDeliveryPhone}
           deliveryFee={deliveryFee}
           onChangeDeliveryFee={onChangeDeliveryFee}
-          paymentMethod={paymentMethod}
-          onChangePaymentMethod={onChangePaymentMethod}
-          splitPrimaryMethod={splitPrimaryMethod}
-          onChangeSplitPrimaryMethod={onChangeSplitPrimaryMethod}
-          splitSecondaryMethod={splitSecondaryMethod}
-          onChangeSplitSecondaryMethod={onChangeSplitSecondaryMethod}
-          splitPrimaryAmount={splitPrimaryAmount}
-          onChangeSplitPrimaryAmount={onChangeSplitPrimaryAmount}
-          paymentSplit={paymentSplit}
-          total={total}
-          cashDue={cashDue}
-          cashReceived={cashReceived}
-          onChangeCashReceived={onChangeCashReceived}
         />
 
         <div className="px-5 py-2 divide-y divide-neutral-100 min-h-[120px]">

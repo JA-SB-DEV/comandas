@@ -1,7 +1,6 @@
 import {
   collection,
   deleteDoc,
-  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -14,23 +13,14 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
-  BasePaymentMethod,
   DailyOrder,
   DEFAULT_STORE_NAME,
   OrderLineItem,
   OrderStatus,
   OrderType,
-  PaymentMethod,
-  PaymentSplit,
   SCHEMA_LIMITS,
 } from '../types/pos';
-import {
-  BASE_PAYMENT_METHODS,
-  getTodayServiceDate,
-  NEXT_ORDER_STATUS,
-  PAYMENT_METHODS,
-  sanitizeText,
-} from '../utils/formatters';
+import { getTodayServiceDate, NEXT_ORDER_STATUS, sanitizeText } from '../utils/formatters';
 import { db } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
 
@@ -43,12 +33,9 @@ export interface CreateOrderInput {
   storeName: string;
   customerOrTable: string;
   orderType: OrderType;
-  paymentMethod: PaymentMethod;
-  paymentSplit?: PaymentSplit;
   deliveryAddress?: string;
   deliveryPhone?: string;
   deliveryFee?: number;
-  cashReceived?: number;
   items: OrderLineItem[];
   notes: string;
 }
@@ -61,31 +48,6 @@ function sanitizeLineItems(items: OrderLineItem[]): OrderLineItem[] {
     quantity: Math.min(SCHEMA_LIMITS.ITEM_QTY_MAX, Math.max(1, Math.round(item.quantity))),
     note: sanitizeText(item.note || '', SCHEMA_LIMITS.ITEM_NOTE_MAX),
   }));
-}
-
-function sanitizePaymentSplit(
-  split: PaymentSplit | undefined,
-  total: number
-): PaymentSplit | undefined {
-  if (!split) return undefined;
-  const primaryMethod: BasePaymentMethod = BASE_PAYMENT_METHODS.includes(split.primaryMethod)
-    ? split.primaryMethod
-    : 'efectivo';
-  const secondaryMethod: BasePaymentMethod =
-    BASE_PAYMENT_METHODS.includes(split.secondaryMethod) &&
-    split.secondaryMethod !== primaryMethod
-      ? split.secondaryMethod
-      : primaryMethod === 'efectivo'
-        ? 'transferencia'
-        : 'efectivo';
-  const primaryAmount = Math.min(total, Math.max(0, Math.round(split.primaryAmount || 0)));
-  const secondaryAmount = Math.max(0, total - primaryAmount);
-  return {
-    primaryMethod,
-    primaryAmount,
-    secondaryMethod,
-    secondaryAmount,
-  };
 }
 
 export async function createDailyOrderAtomic(input: CreateOrderInput): Promise<DailyOrder> {
@@ -118,16 +80,6 @@ export async function createDailyOrderAtomic(input: CreateOrderInput): Promise<D
   const itemsSubtotal = cleanItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
   const total = Math.min(SCHEMA_LIMITS.ORDER_TOTAL_MAX, itemsSubtotal + deliveryFee);
 
-  const safePaymentMethod: PaymentMethod = PAYMENT_METHODS.includes(input.paymentMethod)
-    ? input.paymentMethod
-    : 'efectivo';
-  const safeSplit =
-    safePaymentMethod === 'mixto' ? sanitizePaymentSplit(input.paymentSplit, total) : undefined;
-  const safeCashReceived =
-    input.cashReceived && input.cashReceived > 0
-      ? Math.min(SCHEMA_LIMITS.ORDER_TOTAL_MAX, Math.round(input.cashReceived))
-      : undefined;
-
   const counterRef = doc(db, COUNTERS_COLLECTION, input.ownerId);
   const orderRef = doc(collection(db, ORDERS_COLLECTION));
 
@@ -159,7 +111,6 @@ export async function createDailyOrderAtomic(input: CreateOrderInput): Promise<D
         orderNumber: nextOrderNumber,
         customerOrTable,
         orderType: input.orderType,
-        paymentMethod: safePaymentMethod,
         status: 'pendiente',
         items: cleanItems,
         notes,
@@ -169,14 +120,10 @@ export async function createDailyOrderAtomic(input: CreateOrderInput): Promise<D
         updatedAt: serverTimestamp(),
       };
 
-      if (safeSplit) payload.paymentSplit = safeSplit;
       if (isDelivery) {
         if (deliveryAddress) payload.deliveryAddress = deliveryAddress;
         if (deliveryPhone) payload.deliveryPhone = deliveryPhone;
         payload.deliveryFee = deliveryFee;
-      }
-      if (safeCashReceived !== undefined) {
-        payload.cashReceived = safeCashReceived;
       }
 
       transaction.set(orderRef, payload);
@@ -191,12 +138,9 @@ export async function createDailyOrderAtomic(input: CreateOrderInput): Promise<D
       orderNumber,
       customerOrTable,
       orderType: input.orderType,
-      paymentMethod: safePaymentMethod,
-      paymentSplit: safeSplit,
       deliveryAddress: deliveryAddress || undefined,
       deliveryPhone: deliveryPhone || undefined,
       deliveryFee: isDelivery ? deliveryFee : undefined,
-      cashReceived: safeCashReceived,
       status: 'pendiente',
       items: cleanItems,
       notes,
@@ -229,25 +173,6 @@ export async function advanceOrderStatus(
   }
 }
 
-export async function updateOrderPaymentMethod(
-  orderId: string,
-  paymentMethod: BasePaymentMethod
-): Promise<void> {
-  const safeMethod: BasePaymentMethod = BASE_PAYMENT_METHODS.includes(paymentMethod)
-    ? paymentMethod
-    : 'efectivo';
-  const orderRef = doc(db, ORDERS_COLLECTION, orderId);
-  try {
-    await updateDoc(orderRef, {
-      paymentMethod: safeMethod,
-      paymentSplit: deleteField(),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `${ORDERS_COLLECTION}/${orderId}`);
-  }
-}
-
 export async function deleteDailyOrder(orderId: string): Promise<void> {
   const orderRef = doc(db, ORDERS_COLLECTION, orderId);
   try {
@@ -257,76 +182,67 @@ export async function deleteDailyOrder(orderId: string): Promise<void> {
   }
 }
 
-export async function updateStoreName(ownerId: string, rawStoreName: string): Promise<string> {
-  const storeName = sanitizeText(rawStoreName, SCHEMA_LIMITS.STORE_NAME_MAX);
-  if (!storeName) {
-    throw new Error('El nombre del local no puede estar vacío.');
-  }
-
+export async function updateStoreName(ownerId: string, storeName: string): Promise<void> {
+  const cleanName = sanitizeText(storeName, SCHEMA_LIMITS.STORE_NAME_MAX) || DEFAULT_STORE_NAME;
   const counterRef = doc(db, COUNTERS_COLLECTION, ownerId);
+
   try {
     const snap = await getDoc(counterRef);
     if (!snap.exists()) {
       await setDoc(counterRef, {
         ownerId,
-        storeName,
+        storeName: cleanName,
         currentOrderNumber: 0,
         serviceDate: getTodayServiceDate(),
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(counterRef, {
-        storeName,
+        storeName: cleanName,
         updatedAt: serverTimestamp(),
       });
     }
-    return storeName;
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${COUNTERS_COLLECTION}/${ownerId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `${COUNTERS_COLLECTION}/${ownerId}`);
   }
 }
 
-/**
- * Deletes every daily order AND daily Rappi invoice for the store in safe batches
- * and resets the daily consecutive counter back to 0 so next shift begins at #1.
- * Permanent menuItems are never touched.
- */
 export async function closeDailyService(
   ownerId: string,
   storeName: string
 ): Promise<{ deletedOrders: number; deletedRappi: number }> {
   const ordersQuery = query(collection(db, ORDERS_COLLECTION), where('ownerId', '==', ownerId));
   const rappiQuery = query(collection(db, RAPPI_COLLECTION), where('ownerId', '==', ownerId));
-
-  let ordersSnap;
-  let rappiSnap;
-  try {
-    [ordersSnap, rappiSnap] = await Promise.all([getDocs(ordersQuery), getDocs(rappiQuery)]);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, `${ORDERS_COLLECTION}/${RAPPI_COLLECTION}`);
-  }
-
-  const allRefs = [...ordersSnap.docs.map((d) => d.ref), ...rappiSnap.docs.map((d) => d.ref)];
-  const BATCH_LIMIT = 450;
+  const counterRef = doc(db, COUNTERS_COLLECTION, ownerId);
+  const serviceDate = getTodayServiceDate();
+  const cleanName = sanitizeText(storeName, SCHEMA_LIMITS.STORE_NAME_MAX) || DEFAULT_STORE_NAME;
 
   try {
-    for (let i = 0; i < allRefs.length; i += BATCH_LIMIT) {
+    const [ordersSnap, rappiSnap, counterSnap] = await Promise.all([
+      getDocs(ordersQuery),
+      getDocs(rappiQuery),
+      getDoc(counterRef),
+    ]);
+
+    const allDocRefs = [
+      ...ordersSnap.docs.map((d) => d.ref),
+      ...rappiSnap.docs.map((d) => d.ref),
+    ];
+
+    const CHUNK_SIZE = 450;
+    for (let i = 0; i < allDocRefs.length; i += CHUNK_SIZE) {
       const batch = writeBatch(db);
-      const chunk = allRefs.slice(i, i + BATCH_LIMIT);
+      const chunk = allDocRefs.slice(i, i + CHUNK_SIZE);
       for (const ref of chunk) {
         batch.delete(ref);
       }
       await batch.commit();
     }
 
-    const counterRef = doc(db, COUNTERS_COLLECTION, ownerId);
-    const counterSnap = await getDoc(counterRef);
-    const serviceDate = getTodayServiceDate();
-
     if (!counterSnap.exists()) {
       await setDoc(counterRef, {
         ownerId,
-        storeName: sanitizeText(storeName, SCHEMA_LIMITS.STORE_NAME_MAX) || DEFAULT_STORE_NAME,
+        storeName: cleanName,
         currentOrderNumber: 0,
         serviceDate,
         updatedAt: serverTimestamp(),
@@ -340,8 +256,8 @@ export async function closeDailyService(
     }
 
     return {
-      deletedOrders: ordersSnap.docs.length,
-      deletedRappi: rappiSnap.docs.length,
+      deletedOrders: ordersSnap.size,
+      deletedRappi: rappiSnap.size,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${ORDERS_COLLECTION} (closeDailyService)`);

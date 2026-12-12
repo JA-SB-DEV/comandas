@@ -259,6 +259,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['available', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['price', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'description', 'price', 'available', 'updatedAt'])
         );
 
@@ -313,8 +314,6 @@ service cloud.firestore {
 
       allow create: if isValidId(orderId)
         && isValidDailyOrder(incoming())
-        && ('paymentMethod' in incoming())
-        && (incoming().paymentMethod != 'mixto' || ('paymentSplit' in incoming()))
         && incoming().status == 'pendiente'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -330,17 +329,8 @@ service cloud.firestore {
         && incoming().serviceDate == existing().serviceDate
         && incoming().updatedAt == request.time
         && existing().status != 'entregado'
-        && (
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-            && isValidStatusTransition(existing().status, incoming().status)
-          )
-          || (
-            ('paymentMethod' in incoming())
-            && incoming().paymentMethod in ['efectivo', 'transferencia', 'tarjeta']
-            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentMethod', 'paymentSplit', 'updatedAt'])
-          )
-        );
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && isValidStatusTransition(existing().status, incoming().status);
 
       allow delete: if isValidId(orderId)
         && isLocalStoreOwner(existing().ownerId);
